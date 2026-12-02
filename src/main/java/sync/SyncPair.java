@@ -44,8 +44,6 @@ public class SyncPair {
   private long sizeB;
   private boolean fileAExists;
   private boolean fileBExists;
-  private boolean fileAIsDir;
-  private boolean fileBIsDir;
   private Const.SyncPairStatus syncPairStatus;
   private boolean synced;
   private Job job;
@@ -82,8 +80,6 @@ public class SyncPair {
     dateB = fBDate;
     fileAExists = fAEx;
     fileBExists = fBEx;
-    fileAIsDir = fAD;
-    fileBIsDir = fBD;
     synced = false;
     syncPairStatus = sps;
     job = j;
@@ -173,7 +169,6 @@ public class SyncPair {
       case FileBIsRedundant:
       case DirBIsRedundant:
         fileBExists = fileB.exists();
-        fileBIsDir = fileB.isDirectory();
         dateB = (fileBExists ? fileB.lastModified() : 0);
         sizeB = (fileBExists ? fileB.length() : 0);
         break;
@@ -188,7 +183,6 @@ public class SyncPair {
       case FileAIsRedundant:
       case DirAIsRedundant:
         fileAExists = fileA.exists();
-        fileAIsDir = fileA.isDirectory();
         dateA = (fileAExists ? fileA.lastModified() : 0);
         sizeA = (fileAExists ? fileA.length() : 0);
         break;
@@ -196,11 +190,9 @@ public class SyncPair {
       case ConflictResolutionRename:
       case ConflictResolutionWarn:
         fileAExists = fileA.exists();
-        fileAIsDir = fileA.isDirectory();
         dateA = (fileAExists ? fileA.lastModified() : 0);
         sizeA = (fileAExists ? fileA.length() : 0);
         fileBExists = fileB.exists();
-        fileBIsDir = fileB.isDirectory();
         dateB = (fileBExists ? fileB.lastModified() : 0);
         sizeB = (fileBExists ? fileB.length() : 0);
         break;

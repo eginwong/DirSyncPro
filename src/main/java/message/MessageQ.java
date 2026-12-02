@@ -1,96 +1,158 @@
 package dirsyncpro.message;
 
-import java.util.ArrayList;
+import dirsyncpro.Const.IconKey;
 import java.util.HashMap;
 
-import dirsyncpro.Const.IconKey;
+/** Represents a bounded queue of Messages for the UI. */
+public class MessageQ {
+  private static final int MAX_MESSAGES = 50_000;
+  private static final int INITIAL_CAPACITY = 256;
 
-/**
- * Represents a queue of Messages.
- * 
- * @author O. Givi (info@dirsyncpro.org)
- */
-public class MessageQ{
-	private ArrayList<Message> messagesQ;
-	private ArrayList<Message> messagesQViewFiltered;
-	private HashMap<IconKey, Boolean> viewFilterMode;
-	private boolean viewFiltered;
-	
-	public MessageQ(){
-		messagesQ = new ArrayList<Message>();
-		initMessageQViewFilter();
-	}
+  private Message[] messagesQ = new Message[0];
+  private int messageHead;
+  private int messageCount;
+  private int[] messagesQViewFiltered;
+  private int viewFilteredHead;
+  private int viewFilteredCount;
+  private HashMap<IconKey, Boolean> viewFilterMode;
+  private boolean viewFiltered;
 
-	/**
-	 * initializes the viewFilterMode to defaults
-	 */
-	public void initMessageQViewFilter(){
-		viewFilterMode = new HashMap<IconKey, Boolean>();
-		viewFilterMode.put (IconKey.Info, true);
-		viewFilterMode.put (IconKey.Warning, true);
-		viewFilterMode.put (IconKey.Error, true);
-		viewFilterMode.put (IconKey.File, true);
-		viewFilter();
-	}
+  public MessageQ() {
+    initMessageQViewFilter();
+  }
 
-	public boolean add(Message m){
-		return messagesQ.add(m);
-	}
-	
-	public int viewSize(){
-		if (viewFiltered){
-			return messagesQViewFiltered.size();
-		}else{
-			return messagesQ.size();
-		}
-	}
-	
-	public Message getFilteredView(int i){
-		if (viewFiltered){
-			return messagesQViewFiltered.get(i);
-		}else{
-			return messagesQ.get(i);
-		}
-	}
-	
-	public void viewFilter(){
-		if (
-				getMessagesQViewFilterMode(IconKey.Info) && 
-				getMessagesQViewFilterMode(IconKey.Warning) && 
-				getMessagesQViewFilterMode(IconKey.Error) && 
-				getMessagesQViewFilterMode(IconKey.File)
-				){
-			viewFiltered = false;
-		} else{
-			viewFiltered = true;
-			messagesQViewFiltered = new ArrayList<Message>();
-			for (int i = 0; i< messagesQ.size(); i++){
-				Message m = messagesQ.get(i);
-				IconKey ik = m.getIconKey();
-				if (viewFilterMode.get(m.getIconKey().mapForMessageQ())){
-					messagesQViewFiltered.add(m);
-				}
-			}
-		}
-	}
-	
-	/**
-	 * 
-	 * @param ik the IconKey
-	 * @return boolean if the view filter for ik is set
-	 */
-	public boolean getMessagesQViewFilterMode(IconKey ik){
-		return viewFilterMode.get(ik);
-	}
-	
-	/**
-	 * 
-	 * @param ik the IconKey to set the value for
-	 * @param b boolean value to set
-	 */
-	public void setMessagesQViewFilterMode(IconKey ik, boolean b){
-		viewFilterMode.put(ik, b);
-	}
+  /** Initializes the view filter modes to their defaults. */
+  public synchronized void initMessageQViewFilter() {
+    viewFilterMode = new HashMap<IconKey, Boolean>();
+    viewFilterMode.put(IconKey.Info, true);
+    viewFilterMode.put(IconKey.Warning, true);
+    viewFilterMode.put(IconKey.Error, true);
+    viewFilterMode.put(IconKey.File, true);
+    viewFilter();
+  }
 
+  public synchronized boolean add(Message message) {
+    if (messageCount < MAX_MESSAGES) {
+      ensureMessageCapacity(messageCount + 1);
+    }
 
+    int slot;
+    if (messageCount == MAX_MESSAGES) {
+      slot = messageHead;
+      if (viewFiltered
+          && viewFilteredCount > 0
+          && messagesQViewFiltered[viewFilteredHead] == slot) {
+        viewFilteredHead = (viewFilteredHead + 1) % messagesQViewFiltered.length;
+        viewFilteredCount--;
+      }
+      messageHead = (messageHead + 1) % messagesQ.length;
+    } else {
+      slot = (messageHead + messageCount) % messagesQ.length;
+      messageCount++;
+    }
+
+    messagesQ[slot] = message;
+    if (viewFiltered && matchesViewFilter(message)) {
+      addFilteredSlot(slot);
+    }
+    return true;
+  }
+
+  public synchronized int viewSize() {
+    return viewFiltered ? viewFilteredCount : messageCount;
+  }
+
+  public synchronized Message getFilteredView(int index) {
+    if (index < 0 || index >= viewSize()) {
+      throw new IndexOutOfBoundsException("MessageQ index: " + index);
+    }
+    if (viewFiltered) {
+      int slot = messagesQViewFiltered[(viewFilteredHead + index) % messagesQViewFiltered.length];
+      return messagesQ[slot];
+    }
+    return messagesQ[(messageHead + index) % messagesQ.length];
+  }
+
+  public synchronized void viewFilter() {
+    if (getMessagesQViewFilterMode(IconKey.Info)
+        && getMessagesQViewFilterMode(IconKey.Warning)
+        && getMessagesQViewFilterMode(IconKey.Error)
+        && getMessagesQViewFilterMode(IconKey.File)) {
+      viewFiltered = false;
+      messagesQViewFiltered = null;
+      viewFilteredHead = 0;
+      viewFilteredCount = 0;
+      return;
+    }
+
+    viewFiltered = true;
+    viewFilteredHead = 0;
+    viewFilteredCount = 0;
+    messagesQViewFiltered = new int[0];
+    for (int i = 0; i < messageCount; i++) {
+      int slot = (messageHead + i) % messagesQ.length;
+      if (matchesViewFilter(messagesQ[slot])) {
+        addFilteredSlot(slot);
+      }
+    }
+  }
+
+  public synchronized boolean getMessagesQViewFilterMode(IconKey iconKey) {
+    return viewFilterMode.get(iconKey);
+  }
+
+  public synchronized void setMessagesQViewFilterMode(IconKey iconKey, boolean enabled) {
+    viewFilterMode.put(iconKey, enabled);
+  }
+
+  private boolean matchesViewFilter(Message message) {
+    return viewFilterMode.get(message.getIconKey().mapForMessageQ());
+  }
+
+  private void ensureMessageCapacity(int requiredCapacity) {
+    if (requiredCapacity <= messagesQ.length) {
+      return;
+    }
+    int newCapacity =
+        Math.min(
+            MAX_MESSAGES,
+            Math.max(
+                requiredCapacity, messagesQ.length == 0 ? INITIAL_CAPACITY : messagesQ.length * 2));
+    Message[] expanded = new Message[newCapacity];
+    for (int i = 0; i < messageCount; i++) {
+      expanded[i] = messagesQ[(messageHead + i) % messagesQ.length];
+    }
+    messagesQ = expanded;
+    messageHead = 0;
+  }
+
+  private void addFilteredSlot(int slot) {
+    ensureFilteredCapacity(viewFilteredCount + 1);
+    int index = (viewFilteredHead + viewFilteredCount) % messagesQViewFiltered.length;
+    messagesQViewFiltered[index] = slot;
+    viewFilteredCount++;
+  }
+
+  private void ensureFilteredCapacity(int requiredCapacity) {
+    if (messagesQViewFiltered == null) {
+      messagesQViewFiltered = new int[0];
+    }
+    if (requiredCapacity <= messagesQViewFiltered.length) {
+      return;
+    }
+    int newCapacity =
+        Math.min(
+            MAX_MESSAGES,
+            Math.max(
+                requiredCapacity,
+                messagesQViewFiltered.length == 0
+                    ? INITIAL_CAPACITY
+                    : messagesQViewFiltered.length * 2));
+    int[] expanded = new int[newCapacity];
+    for (int i = 0; i < viewFilteredCount; i++) {
+      expanded[i] = messagesQViewFiltered[(viewFilteredHead + i) % messagesQViewFiltered.length];
+    }
+    messagesQViewFiltered = expanded;
+    viewFilteredHead = 0;
+  }
 }

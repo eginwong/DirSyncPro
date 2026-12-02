@@ -23,6 +23,12 @@ index. Large mirror trees use streaming traversal:
 The traversal-index work is already addressing directory enumeration memory. It
 should not be expanded without new profiling and controlled benchmarks.
 
+The paired-path conversion cache is bounded to 10,000 entries. Streaming
+traversal bypasses the cache because it normally maps each visited path once;
+this avoids retaining per-file cache entries for large monthly backups. The
+bounded cache remains for the indexed mirror path, preserving some reuse for
+small trees without unbounded growth.
+
 ### Operation queue retention
 
 Each changed or deleted operation is retained as a `SyncPair` in the global
@@ -34,7 +40,8 @@ entries. Each pair currently retains:
 
 - Two `File` objects.
 - Two dates and two sizes.
-- Multiple existence/type flags.
+- Existence flags and status; redundant per-side directory flags have been
+  removed because they were never read after construction.
 - A status and job reference; icons are resolved on demand and shared through a
   bounded cache.
 - A compact integer index for each active filtered view or sync selection.
@@ -44,6 +51,19 @@ Relevant implementation:
 - `src/main/java/sync/SyncPair.java`
 - `src/main/java/sync/SyncQ.java`
 - `src/main/java/sync/Sync.java`
+
+### In-memory message history
+
+A live class histogram taken after the 100,000-file benchmark found 298,231
+`Message` instances (11.9 MB shallow size) and 298,233 `Date` instances (7.2 MB).
+The global `MessageQ` kept every displayed message in an unbounded `ArrayList`,
+including per-entry excessive diagnostics. This is separate from the operation
+queue and adds substantial retained memory on large scans.
+
+Status: capped the in-memory UI history at the latest 50,000 messages in a
+circular buffer. Filtering remains index-based and bounded. `Log.print()` writes
+enabled messages to configured log files before adding them to the UI queue, so
+the UI cap does not truncate persisted logs.
 
 ### Queue is reset between analyses
 
@@ -165,6 +185,13 @@ a second tree-sized cache or risking stale monthly results.
 Status: implemented for streaming traversal. Symlinks that are not followed are
 re-read using the same follow behavior as the existing comparison code, so
 attribute reuse does not change symlink comparison semantics.
+
+### Paired-path cache
+
+Status: bounded to 10,000 least-recently-used entries. This retains the
+small indexed-mirror cache optimization while preventing auxiliary path storage
+from growing with arbitrarily large trees. Streaming scans do not populate it.
+The capacity test maps 10,001 paths and verifies the cache remains at 10,000.
 
 Validation: the 10,000-file streaming benchmark completed with a queue of
 12,998 operations and a 1,418 ms three-run average (1,095 ms minimum). This

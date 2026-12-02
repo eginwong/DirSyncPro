@@ -295,9 +295,9 @@ public class Job extends JobObject implements Cloneable {
       }
       if (filters.matchesAnyIncludeFilter(file)) {
         if (filters.matchesAnyExcludeFilter(file)) {
-          analyzeFilePair(file, ab, deletionAnalysis, true, attr);
+          analyzeFilePair(file, ab, deletionAnalysis, true, attr, false);
         } else {
-          analyzeFilePair(file, ab, deletionAnalysis, false, attr);
+          analyzeFilePair(file, ab, deletionAnalysis, false, attr, false);
           DirSyncPro.getSync().getSyncQ().addTotalAnalyzedFiles(1);
         }
       }
@@ -316,10 +316,10 @@ public class Job extends JobObject implements Cloneable {
       } else {
         if (filters.matchesAnyIncludeFilter(dir)) {
           if (filters.matchesAnyExcludeFilter(dir)) {
-            analyzeFilePair(dir, ab, deletionAnalysis, true, attrs);
+            analyzeFilePair(dir, ab, deletionAnalysis, true, attrs, false);
             return FileVisitResult.SKIP_SUBTREE;
           } else {
-            analyzeFilePair(dir, ab, deletionAnalysis, false, attrs);
+            analyzeFilePair(dir, ab, deletionAnalysis, false, attrs, false);
             DirSyncPro.getSync().getSyncQ().addTotalAnalyzedDirs(1);
             return FileVisitResult.CONTINUE;
           }
@@ -1183,7 +1183,7 @@ public class Job extends JobObject implements Cloneable {
   }
 
   private void analyzeFilePair(Path p, boolean ab, boolean deletionAnalysis, boolean excluded) {
-    analyzeFilePair(p, ab, deletionAnalysis, excluded, null);
+    analyzeFilePair(p, ab, deletionAnalysis, excluded, null, true);
   }
 
   private void analyzeFilePair(
@@ -1191,7 +1191,8 @@ public class Job extends JobObject implements Cloneable {
       boolean ab,
       boolean deletionAnalysis,
       boolean excluded,
-      BasicFileAttributes visitedAttributes) {
+      BasicFileAttributes visitedAttributes,
+      boolean cachePairedPath) {
     DirSyncPro.getSync().sleepOnPause();
     SyncPair sp = null;
     File fA = null, fB = null;
@@ -1199,11 +1200,19 @@ public class Job extends JobObject implements Cloneable {
 
     if ((ab && !deletionAnalysis) || (!ab && deletionAnalysis)) {
       fA = p.toFile();
-      fB = resolvePairedPathCached(p, pathA, pathB).toFile();
+      fB =
+          (cachePairedPath
+                  ? resolvePairedPathCached(p, pathA, pathB)
+                  : resolvePairedPath(p, pathA, pathB))
+              .toFile();
       visitedIsA = true;
     } else if ((!ab && !deletionAnalysis) || (ab && deletionAnalysis)) {
       fB = p.toFile();
-      fA = resolvePairedPathCached(p, pathB, pathA).toFile();
+      fA =
+          (cachePairedPath
+                  ? resolvePairedPathCached(p, pathB, pathA)
+                  : resolvePairedPath(p, pathB, pathA))
+              .toFile();
       visitedIsA = false;
     } else {
       throw new IllegalStateException("Unable to determine analyzed path direction.");
