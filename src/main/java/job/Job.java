@@ -58,6 +58,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 
 /**
  * Represents a directory (source and destination) to be synchronized. Contains the source and
@@ -68,7 +69,15 @@ import java.util.HashMap;
  * @author E. Gerber, F. Gerbig, O. Givi (info@dirsyncpro.org)
  */
 public class Job extends JobObject implements Cloneable {
-  private final HashMap<String, Path> pairedPathCache = new HashMap<>();
+  static final int PAIRED_PATH_CACHE_MAX_ENTRIES = 10_000;
+
+  private final LinkedHashMap<String, Path> pairedPathCache =
+      new LinkedHashMap<String, Path>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Path> eldest) {
+          return size() > PAIRED_PATH_CACHE_MAX_ENTRIES;
+        }
+      };
 
   /**
    * Mirror trees below this threshold use the relative-path index. Larger trees use the streaming
@@ -286,9 +295,9 @@ public class Job extends JobObject implements Cloneable {
       }
       if (filters.matchesAnyIncludeFilter(file)) {
         if (filters.matchesAnyExcludeFilter(file)) {
-          analyzeFilePair(file, ab, deletionAnalysis, true);
+          analyzeFilePair(file, ab, deletionAnalysis, true, attr);
         } else {
-          analyzeFilePair(file, ab, deletionAnalysis, false);
+          analyzeFilePair(file, ab, deletionAnalysis, false, attr);
           DirSyncPro.getSync().getSyncQ().addTotalAnalyzedFiles(1);
         }
       }
@@ -307,10 +316,10 @@ public class Job extends JobObject implements Cloneable {
       } else {
         if (filters.matchesAnyIncludeFilter(dir)) {
           if (filters.matchesAnyExcludeFilter(dir)) {
-            analyzeFilePair(dir, ab, deletionAnalysis, true);
+            analyzeFilePair(dir, ab, deletionAnalysis, true, attrs);
             return FileVisitResult.SKIP_SUBTREE;
           } else {
-            analyzeFilePair(dir, ab, deletionAnalysis, false);
+            analyzeFilePair(dir, ab, deletionAnalysis, false, attrs);
             DirSyncPro.getSync().getSyncQ().addTotalAnalyzedDirs(1);
             return FileVisitResult.CONTINUE;
           }
@@ -352,7 +361,13 @@ public class Job extends JobObject implements Cloneable {
   }
 
   private SyncPair analyzeSyncPairStatus(
-      File fA, File fB, boolean ab, boolean deletionAnalysis, boolean excluded) {
+      File fA,
+      File fB,
+      boolean ab,
+      boolean deletionAnalysis,
+      boolean excluded,
+      BasicFileAttributes visitedAttributes,
+      boolean visitedIsA) {
     long fADate;
     long fBDate;
     boolean fAEx;
@@ -361,35 +376,39 @@ public class Job extends JobObject implements Cloneable {
     boolean fBIsDir;
     long fASize;
     long fBSize;
+    BasicFileAttributes fAAttributes;
+    BasicFileAttributes fBAttributes;
 
-    fAEx = true; // will change otherwise if exception happens
-    // reading dates should be run first because they can imply if there could be an I/O Error
     try {
-      fADate = Files.getLastModifiedTime(fA.toPath()).toMillis();
+      fAAttributes = readFileAttributes(fA, visitedIsA ? visitedAttributes : null);
+      fADate = fAAttributes.lastModifiedTime().toMillis();
+      fAEx = true;
     } catch (FileNotFoundException | NoSuchFileException e) {
       fAEx = false;
       fADate = 0;
+      fAAttributes = null;
     } catch (IOException e) {
       getLog().printMinimal("I/O Error: " + e.getMessage(), IconKey.Error);
       return null;
     }
 
-    fBEx = true; // will change otherwise if exception happens
-    // reading dates should be run first because they can imply if there could be an I/O Error
     try {
-      fBDate = Files.getLastModifiedTime(fB.toPath()).toMillis();
+      fBAttributes = readFileAttributes(fB, visitedIsA ? null : visitedAttributes);
+      fBDate = fBAttributes.lastModifiedTime().toMillis();
+      fBEx = true;
     } catch (FileNotFoundException | NoSuchFileException e) {
       fBEx = false;
       fBDate = 0;
+      fBAttributes = null;
     } catch (IOException e) {
       getLog().printMinimal("I/O Error: " + e.getMessage(), IconKey.Error);
       return null;
     }
 
-    fAIsDir = (fAEx && fA.isDirectory());
-    fBIsDir = (fBEx && fB.isDirectory());
-    fASize = (fAEx ? fA.length() : 0);
-    fBSize = (fBEx ? fB.length() : 0);
+    fAIsDir = fAEx && fAAttributes.isDirectory();
+    fBIsDir = fBEx && fBAttributes.isDirectory();
+    fASize = fAEx ? fAAttributes.size() : 0;
+    fBSize = fBEx ? fBAttributes.size() : 0;
 
     if (fAEx
         && fBEx
@@ -1153,17 +1172,41 @@ public class Job extends JobObject implements Cloneable {
     return null;
   }
 
+  private BasicFileAttributes readFileAttributes(File file, BasicFileAttributes visitedAttributes)
+      throws IOException {
+    if (visitedAttributes != null
+        && (!visitedAttributes.isSymbolicLink()
+            || getSymLinkMode() == SymLinkMode.FollowSymLinks)) {
+      return visitedAttributes;
+    }
+    return Files.readAttributes(file.toPath(), BasicFileAttributes.class);
+  }
+
   private void analyzeFilePair(Path p, boolean ab, boolean deletionAnalysis, boolean excluded) {
+    analyzeFilePair(p, ab, deletionAnalysis, excluded, null);
+  }
+
+  private void analyzeFilePair(
+      Path p,
+      boolean ab,
+      boolean deletionAnalysis,
+      boolean excluded,
+      BasicFileAttributes visitedAttributes) {
     DirSyncPro.getSync().sleepOnPause();
     SyncPair sp = null;
     File fA = null, fB = null;
+    boolean visitedIsA;
 
     if ((ab && !deletionAnalysis) || (!ab && deletionAnalysis)) {
       fA = p.toFile();
       fB = resolvePairedPathCached(p, pathA, pathB).toFile();
+      visitedIsA = true;
     } else if ((!ab && !deletionAnalysis) || (ab && deletionAnalysis)) {
       fB = p.toFile();
       fA = resolvePairedPathCached(p, pathB, pathA).toFile();
+      visitedIsA = false;
+    } else {
+      throw new IllegalStateException("Unable to determine analyzed path direction.");
     }
 
     getLog()
@@ -1176,7 +1219,9 @@ public class Job extends JobObject implements Cloneable {
                 + fB.getAbsolutePath(),
             IconKey.Info);
 
-    sp = analyzeSyncPairStatus(fA, fB, ab, deletionAnalysis, excluded);
+    sp =
+        analyzeSyncPairStatus(
+            fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
 
     if (sp != null && sp.getSyncPairStatus() != null) {
       DirSyncPro.getSync().getSyncQ().add(sp);

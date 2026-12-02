@@ -35,8 +35,9 @@ entries. Each pair currently retains:
 - Two `File` objects.
 - Two dates and two sizes.
 - Multiple existence/type flags.
-- A status, job reference, and icon.
-- Additional materialized queue references for active filters.
+- A status and job reference; icons are resolved on demand and shared through a
+  bounded cache.
+- A compact integer index for each active filtered view or sync selection.
 
 Relevant implementation:
 
@@ -89,6 +90,10 @@ Verification:
 - Run sync, copy, delete, conflict, and post-analysis tests.
 - Confirm no scheduler or GUI path depends on the pair job reference.
 
+Status: assessed—keep the job reference. It is used by synchronization,
+deletion, timestamp, copy options, GUI job editing, and filter operations, so
+removing it would require broad API duplication without clear heap savings.
+
 ### 3. Avoid duplicated filtered queue lists
 
 `SyncQ` can create separate view-filtered and sync-filtered lists containing
@@ -107,6 +112,11 @@ Verification:
 - Test filter changes, row selection, synchronization of filtered operations,
   and queue additions/removals.
 - Include UI filtering workloads in benchmarks.
+
+Status: completed—view and sync filtered queues use compact `int[]` index maps
+instead of retaining duplicate `SyncPair` reference lists. This keeps filtered
+lookup constant-time while avoiding duplicate strong references to every pair.
+The maps release their arrays immediately when the queue or filter changes.
 
 ### 4. Compact queue representations
 
@@ -136,6 +146,35 @@ current packaged baseline.
   approaches or exceeds the 1 GB heap for supported workloads.
 - Prefer code reductions in retained queue size before raising the heap further.
 - Do not set an unlimited or machine-dependent value in packaging.
+
+## Repeated monthly backup runs
+
+The application still needs to enumerate both directory trees on each run to
+find new files and deletions. A persistent cache or directory-timestamp-only
+shortcut is not safe as a correctness boundary: changing a file's contents does
+not necessarily change its parent directory timestamp, and deletions must also
+be discovered. Filesystem watcher events cannot reliably cover a month when the
+application is not running.
+
+The safe filesystem improvement is to reuse `BasicFileAttributes` supplied by
+`walkFileTree` during large-tree streaming analysis instead of issuing separate
+metadata lookups for the visited entry. The paired entry still needs metadata
+read from the filesystem. This reduces redundant metadata I/O without retaining
+a second tree-sized cache or risking stale monthly results.
+
+Status: implemented for streaming traversal. Symlinks that are not followed are
+re-read using the same follow behavior as the existing comparison code, so
+attribute reuse does not change symlink comparison semantics.
+
+Validation: the 10,000-file streaming benchmark completed with a queue of
+12,998 operations and a 1,418 ms three-run average (1,095 ms minimum). This
+confirms the streaming analysis result shape; peak heap was not measured, so
+the memory reduction from compact filter indexes still needs heap profiling.
+
+If future profiling shows enumeration dominates, investigate a persistent
+per-file metadata index only as a performance hint: validate it against current
+filesystem attributes on every run, and always walk enough of the tree to detect
+deletions. It is not expected to reduce heap usage by itself.
 
 For direct JAR launches, 1 GB can be tested with:
 
