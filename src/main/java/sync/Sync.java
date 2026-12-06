@@ -24,6 +24,7 @@ import dirsyncpro.Const.IconKey;
 import dirsyncpro.Const.LogLevel;
 import dirsyncpro.Const.SyncPairStatus;
 import dirsyncpro.DirSyncPro;
+import dirsyncpro.exceptions.ErrorException;
 import dirsyncpro.exceptions.IncompleteConfigurationException;
 import dirsyncpro.exceptions.WarningException;
 import dirsyncpro.gui.jobdialog.scheduletree.schedule.ScheduleEngine;
@@ -111,6 +112,37 @@ public class Sync {
 
   private SyncQ syncQ;
   private ScheduleEngine scheduleEngine;
+  private SynchronizationMetrics synchronizationMetrics;
+
+  private static class SynchronizationMetrics {
+    final long startedNanos = System.nanoTime();
+    int queueSize;
+    int processed;
+    int copyCalls;
+    int deleteCalls;
+    long copyNanos;
+    long deleteNanos;
+
+    String summary(boolean cancelled) {
+      return "Synchronization summary: "
+          + (cancelled ? "cancelled, " : "completed, ")
+          + "queue="
+          + queueSize
+          + ", processed="
+          + processed
+          + ", copyCalls="
+          + copyCalls
+          + "/"
+          + copyNanos / 1_000_000
+          + "ms, deleteCalls="
+          + deleteCalls
+          + "/"
+          + deleteNanos / 1_000_000
+          + "ms, total="
+          + (System.nanoTime() - startedNanos) / 1_000_000
+          + "ms";
+    }
+  }
 
   /** Initializes a new synchronization. */
   public Sync() {
@@ -444,6 +476,7 @@ public class Sync {
     }
 
     setState(Sync.START);
+    synchronizationMetrics = new SynchronizationMetrics();
 
     try {
       if (DirSyncPro.isGuiMode()) {
@@ -456,12 +489,14 @@ public class Sync {
       setError(SyncError.NoError);
       syncDate = new Date();
       log.printMinimal("Started synchronization.", Const.IconKey.Info);
+      synchronizationMetrics.queueSize = syncQ.size();
 
       printConfiguration();
 
       for (int i = 0; i < syncQ.size(); i++) {
         SyncPair sp = syncQ.get(i);
         SyncPairStatus sps = sp.getSyncPairStatus();
+        synchronizationMetrics.processed++;
 
         if (DirSyncPro.isGuiMode()) {
           sleepOnPause();
@@ -493,14 +528,7 @@ public class Sync {
             if (sps.equals(SyncPairStatus.DirAIsRedundant)
                 || sps.equals(SyncPairStatus.FileAIsRedundant)) {
               if (!sp.getFileA().exists()
-                  || FileTools.deleteRecursive(
-                      sp.getFileA(),
-                      sp.getJob().getDirA(),
-                      sp.getJob().getHowManyBackups(),
-                      sp.getJob().getBackupDir(),
-                      sp.getJob().isOverrideReadOnly())) {
-                getLog()
-                    .printModerate("Deleted:" + sp.getFileA().getAbsolutePath(), IconKey.Deleted);
+                  || deleteRecursive(sp.getFileA(), sp.getJob().getDirA(), sp.getJob())) {
                 sp.setSynced();
                 if (sp.getJob().isSyncDirTimeStamps()) {
                   try {
@@ -520,14 +548,7 @@ public class Sync {
             if (sps.equals(SyncPairStatus.DirBIsRedundant)
                 || sps.equals(SyncPairStatus.FileBIsRedundant)) {
               if (!sp.getFileB().exists()
-                  || FileTools.deleteRecursive(
-                      sp.getFileB(),
-                      sp.getJob().getDirB(),
-                      sp.getJob().getHowManyBackups(),
-                      sp.getJob().getBackupDir(),
-                      sp.getJob().isOverrideReadOnly())) {
-                getLog()
-                    .printModerate("Deleted:" + sp.getFileB().getAbsolutePath(), IconKey.Deleted);
+                  || deleteRecursive(sp.getFileB(), sp.getJob().getDirB(), sp.getJob())) {
                 sp.setSynced();
                 if (sp.getJob().isSyncDirTimeStamps()) {
                   try {
@@ -573,46 +594,16 @@ public class Sync {
             setError(SyncError.Warning);
           }
           try {
-            FileTools.copy(
+            copyFile(
                 new File(sp.getFileA().getAbsoluteFile() + "." + Const.DIR_A_RENAME_FILE_EXTENSION),
                 new File(sp.getFileB().getAbsoluteFile() + "." + Const.DIR_A_RENAME_FILE_EXTENSION),
                 sp.getJob().getDirB(),
-                sp.getJob().getHowManyBackups(),
-                sp.getJob().getBackupDir(),
-                sp.getJob().isVerify(),
-                sp.getJob().isWriteTimestampBack(),
-                sp.getJob().isSyncDirTimeStamps(),
-                sp.getJob().isPreserveDOSAttributes(),
-                sp.getJob().isPreservePOSIXFilePermissions(),
-                sp.getJob().isPreservePOSIXFileOwnership(),
-                sp.getJob().isOverrideReadOnly());
-            getLog()
-                .printModerate(
-                    "Copied: "
-                        + sp.getFileA().getAbsoluteFile()
-                        + "."
-                        + Const.DIR_A_RENAME_FILE_EXTENSION,
-                    IconKey.File);
-            FileTools.copy(
+                sp.getJob());
+            copyFile(
                 new File(sp.getFileB().getAbsoluteFile() + "." + Const.DIR_B_RENAME_FILE_EXTENSION),
                 new File(sp.getFileA().getAbsoluteFile() + "." + Const.DIR_B_RENAME_FILE_EXTENSION),
                 sp.getJob().getDirA(),
-                sp.getJob().getHowManyBackups(),
-                sp.getJob().getBackupDir(),
-                sp.getJob().isVerify(),
-                sp.getJob().isWriteTimestampBack(),
-                sp.getJob().isSyncDirTimeStamps(),
-                sp.getJob().isPreserveDOSAttributes(),
-                sp.getJob().isPreservePOSIXFilePermissions(),
-                sp.getJob().isPreservePOSIXFileOwnership(),
-                sp.getJob().isOverrideReadOnly());
-            getLog()
-                .printModerate(
-                    "Copied: "
-                        + sp.getFileB().getAbsoluteFile()
-                        + "."
-                        + Const.DIR_A_RENAME_FILE_EXTENSION,
-                    IconKey.File);
+                sp.getJob());
             sp.setSynced();
           } catch (WarningException we) {
             getLog().printMinimal("Warning: " + we.getMessage(), IconKey.Warning);
@@ -704,20 +695,7 @@ public class Sync {
               || sps.equals(SyncPairStatus.ConflictResolutionCopySourceA)) {
             // File f = replacePath(sp.getFileA(), new File(dirA), new File(dirB));
             File f = sp.getFileB();
-            FileTools.copy(
-                sp.getFileA(),
-                f,
-                sp.getJob().getDirB(),
-                sp.getJob().getHowManyBackups(),
-                sp.getJob().getBackupDir(),
-                sp.getJob().isVerify(),
-                sp.getJob().isWriteTimestampBack(),
-                sp.getJob().isSyncDirTimeStamps(),
-                sp.getJob().isPreserveDOSAttributes(),
-                sp.getJob().isPreservePOSIXFilePermissions(),
-                sp.getJob().isPreservePOSIXFileOwnership(),
-                sp.getJob().isOverrideReadOnly());
-            getLog().printModerate("Copied: " + sp.getFileA().getAbsoluteFile(), IconKey.File);
+            copyFile(sp.getFileA(), f, sp.getJob().getDirB(), sp.getJob());
             sp.setSynced();
           }
           if (sps.equals(SyncPairStatus.FileBIsNew)
@@ -728,20 +706,7 @@ public class Sync {
               || sps.equals(SyncPairStatus.ConflictResolutionCopySourceB)) {
             // File f = replacePath(sp.getFileB(), new File(dirB), new File(dirA));
             File f = sp.getFileA();
-            FileTools.copy(
-                sp.getFileB(),
-                f,
-                sp.getJob().getDirA(),
-                sp.getJob().getHowManyBackups(),
-                sp.getJob().getBackupDir(),
-                sp.getJob().isVerify(),
-                sp.getJob().isWriteTimestampBack(),
-                sp.getJob().isSyncDirTimeStamps(),
-                sp.getJob().isPreserveDOSAttributes(),
-                sp.getJob().isPreservePOSIXFilePermissions(),
-                sp.getJob().isPreservePOSIXFileOwnership(),
-                sp.getJob().isOverrideReadOnly());
-            getLog().printModerate("Copied: " + sp.getFileB().getAbsoluteFile(), IconKey.File);
+            copyFile(sp.getFileB(), f, sp.getJob().getDirA(), sp.getJob());
             sp.setSynced();
           }
         } catch (WarningException we) {
@@ -794,6 +759,10 @@ public class Sync {
     } catch (Throwable e) {
       fatalErrorOccured(e);
     } finally {
+      if (synchronizationMetrics != null) {
+        log.printMinimal(synchronizationMetrics.summary(isStopping()), Const.IconKey.Info);
+        synchronizationMetrics = null;
+      }
       setState(Sync.STOP);
       if (DirSyncPro.isGuiMode()) {
         if (syncQ.size() <= 0 && scheduleEngine.getScheduleQ().size() <= 0) {
@@ -813,7 +782,9 @@ public class Sync {
           syncQ.setSynced(true);
         }
       }
-      DirSyncPro.getGui().shutDownIfNecessary();
+      if (DirSyncPro.isGuiMode()) {
+        DirSyncPro.getGui().shutDownIfNecessary();
+      }
     }
   }
 
@@ -933,6 +904,45 @@ public class Sync {
 
   private void checkAndSyncParentDirs(SyncPair sp) {
     if (sp.getJob().isSyncDirTimeStamps()) {}
+  }
+
+  private void copyFile(File source, File destination, String destinationRoot, Job job)
+      throws WarningException, ErrorException {
+    long started = System.nanoTime();
+    try {
+      FileTools.copy(
+          source,
+          destination,
+          destinationRoot,
+          job.getHowManyBackups(),
+          job.getBackupDir(),
+          job.isVerify(),
+          job.isWriteTimestampBack(),
+          job.isSyncDirTimeStamps(),
+          job.isPreserveDOSAttributes(),
+          job.isPreservePOSIXFilePermissions(),
+          job.isPreservePOSIXFileOwnership(),
+          job.isOverrideReadOnly());
+    } finally {
+      if (synchronizationMetrics != null) {
+        synchronizationMetrics.copyCalls++;
+        synchronizationMetrics.copyNanos += System.nanoTime() - started;
+      }
+    }
+  }
+
+  private boolean deleteRecursive(File target, String root, Job job)
+      throws WarningException, ErrorException {
+    long started = System.nanoTime();
+    try {
+      return FileTools.deleteRecursive(
+          target, root, job.getHowManyBackups(), job.getBackupDir(), job.isOverrideReadOnly());
+    } finally {
+      if (synchronizationMetrics != null) {
+        synchronizationMetrics.deleteCalls++;
+        synchronizationMetrics.deleteNanos += System.nanoTime() - started;
+      }
+    }
   }
 
   /**

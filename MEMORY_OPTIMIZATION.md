@@ -250,6 +250,14 @@ content comparisons overlap; treat them as diagnostic intervals, not additive
 components. This provides a low-volume baseline from real monthly runs without
 adding per-file logging.
 
+Each synchronization now also writes one `Synchronization summary` line with
+the initial queue size, processed entries, file-copy call count and time,
+recursive-delete call count and time, and total synchronization time. Comparing
+copy/delete time with total time will show whether the delay is filesystem I/O
+or queue/log/UI overhead. Successful per-file copy and delete messages are
+suppressed; errors, warnings, and folder-level messages remain. This reduces
+synchronous log flushes without retaining per-folder counters.
+
 For direct JAR launches, 1 GB can be tested with:
 
 ```text

@@ -123,6 +123,41 @@ class JobAnalyzeTest {
   }
 
   @Test
+  void synchronizationLogsTimingAndCopiesQueuedFiles() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
+    Path sourceFile = Files.writeString(sourceRoot.resolve("new.txt"), "new content");
+
+    Sync sync = DirSyncPro.getSync();
+    Job job = new Job(true);
+    job.setName("sync-timing");
+    job.setSrc(sourceRoot.toString());
+    job.setDst(targetRoot.toString());
+    job.setSyncMode(Const.SyncMode.ABMirror);
+    job.setCopyNew(true);
+    sync.getJobs().clear();
+    sync.getJobs().add(job);
+
+    sync.synchronize();
+
+    assertEquals("new content", Files.readString(targetRoot.resolve(sourceFile.getFileName())));
+    boolean foundSummary = false;
+    for (int i = 0; i < sync.getLog().getMessages().viewSize(); i++) {
+      String message = sync.getLog().getMessages().getFilteredView(i).toString();
+      assertFalse(message.startsWith("Copied:"));
+      assertFalse(message.startsWith("Deleted:"));
+      if (message.startsWith("Synchronization summary:")) {
+        foundSummary = true;
+        assertTrue(message.contains("queue=1"));
+        assertTrue(message.contains("copyCalls=1/"));
+        assertTrue(message.contains("deleteCalls=0/"));
+        assertTrue(message.contains("total="));
+      }
+    }
+    assertTrue(foundSummary);
+  }
+
+  @Test
   void pairedPathCacheRemainsBoundedForLargeTrees() throws Exception {
     Job job = new Job(true);
     Method resolvePairedPath =
