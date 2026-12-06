@@ -3,26 +3,30 @@ package dirsyncpro.tools;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import javax.management.JMException;
+import javax.management.MBeanServer;
+import javax.management.ObjectName;
 
 /** Captures console output and errors from application startup in a user-writable file. */
 public final class StartupDiagnostics {
 
   private StartupDiagnostics() {}
 
-  public static void initialize() throws IOException {
+  public static Path initialize() throws IOException {
     PrintStream originalErr = System.err;
     IOException failure = null;
 
     for (Path logFile : getCandidateLogFiles()) {
       try {
         install(logFile);
-        return;
+        return logFile;
       } catch (IOException e) {
         originalErr.println("Could not open DirSync Pro startup log at " + logFile + ": " + e);
         if (failure == null) {
@@ -34,6 +38,26 @@ public final class StartupDiagnostics {
     }
 
     throw new IOException("Unable to create a DirSync Pro startup log file.", failure);
+  }
+
+  public static void enableGcLogging(Path startupLog) throws IOException, JMException {
+    Path gcLog = startupLog.resolveSibling("gc.log").toAbsolutePath();
+    Files.createDirectories(gcLog.getParent());
+
+    MBeanServer server = ManagementFactory.getPlatformMBeanServer();
+    ObjectName diagnosticCommand = new ObjectName("com.sun.management:type=DiagnosticCommand");
+    server.invoke(
+        diagnosticCommand,
+        "vmLog",
+        new Object[] {
+          new String[] {
+            "output=\"" + gcLog.toString().replace("\"", "\\\"") + "\"",
+            "what=gc*",
+            "decorators=time,uptime,level,tags"
+          }
+        },
+        new String[] {"[Ljava.lang.String;"});
+    System.err.println("GC logging enabled: " + gcLog);
   }
 
   static PrintStream install(Path logFile) throws IOException {

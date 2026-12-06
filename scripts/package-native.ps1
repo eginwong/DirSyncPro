@@ -62,7 +62,7 @@ jpackage `
   --app-version $AppVersion `
   --vendor "DirSyncPro" `
   --icon src\main\resources\icons\dirsyncpro_multi_16_22_32_40_48_64.ico `
-  --add-modules java.base,java.desktop,java.management `
+  --add-modules java.base,java.desktop,java.management,jdk.management `
   --win-shortcut `
   --win-menu `
   --java-options "-Xmx1g" `

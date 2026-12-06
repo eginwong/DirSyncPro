@@ -37,11 +37,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
+import javax.management.JMException;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
@@ -136,11 +138,20 @@ public class DirSyncPro {
    * @throws Exception
    */
   public static void main(String[] args) throws Exception {
+    Path startupLog = null;
     try {
-      StartupDiagnostics.initialize();
+      startupLog = StartupDiagnostics.initialize();
     } catch (IOException e) {
       System.err.println("Unable to initialize startup diagnostics: " + e.getMessage());
       e.printStackTrace();
+    }
+    if (startupLog != null) {
+      try {
+        StartupDiagnostics.enableGcLogging(startupLog);
+      } catch (IOException | JMException | RuntimeException e) {
+        System.err.println("Unable to enable GC logging: " + e.getMessage());
+        e.printStackTrace();
+      }
     }
 
     System.out.println(Const.PROGRAM);

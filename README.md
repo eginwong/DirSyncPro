@@ -11,11 +11,12 @@ How to run DirSync Pro:
   out-of-memory errors when the launcher's working directory is writable:
   dirsyncpro-heap-dump.hprof
 
-  Application startup output and Java errors are captured in an append-only log:
-  Windows: %LOCALAPPDATA%\DirSyncPro\logs\startup.log
-  Fallback: %USERPROFILE%\.DirSyncPro\logs\startup.log, then the system temp folder.
-  Include startup.log when reporting a Windows app launch failure. Errors that
-  occur before the Java application starts cannot be written by this log.
+  Application startup output and Java errors are captured in startup.log.
+  GC logs are captured in gc.log in the same directory:
+  Windows: %LOCALAPPDATA%\DirSyncPro\logs
+  Fallback: %USERPROFILE%\.DirSyncPro\logs, then the system temp folder.
+  Include both files when reporting an app launch or memory failure. Errors that
+  occur before the Java application starts cannot be written by these logs.
   On Windows, application settings are stored under %LOCALAPPDATA%\DirSyncPro
   so the app does not need administrator permissions to save properties.
 

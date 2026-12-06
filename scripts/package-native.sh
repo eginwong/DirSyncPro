@@ -58,7 +58,7 @@ jpackage \
   --app-version "$APP_VERSION" \
   --vendor "DirSyncPro" \
   --icon src/main/resources/icons/DirSyncPro.icns \
-  --add-modules java.base,java.desktop,java.management \
+  --add-modules java.base,java.desktop,java.management,jdk.management \
   --java-options "-Xmx1g" \
   --java-options "-XX:+HeapDumpOnOutOfMemoryError" \
   --java-options "-XX:HeapDumpPath=dirsyncpro-heap-dump.hprof"
