@@ -42,7 +42,6 @@ import dirsyncpro.sync.SyncPair;
 import dirsyncpro.tools.DateTool;
 import dirsyncpro.tools.FileTools;
 import dirsyncpro.tools.Log;
-import dirsyncpro.tools.TextFormatTool;
 import dirsyncpro.tools.WildcardTools;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -421,25 +420,6 @@ public class Job extends JobObject implements Cloneable {
     }
 
     if (deletionAnalysis) {
-      getLog()
-          .printExcessive(
-              "Deletion analysis info A: "
-                  + fA.getAbsolutePath()
-                  + " ["
-                  + (fAEx ? "exists" : "does not exist")
-                  + (fAIsDir ? ", dir" : ", file")
-                  + "]",
-              IconKey.Info);
-      getLog()
-          .printExcessive(
-              "Deletion analysis info B: "
-                  + fB.getAbsolutePath()
-                  + " ["
-                  + (fBEx ? "exists" : "does not exist")
-                  + (fBIsDir ? ", dir" : ", file")
-                  + "]",
-              IconKey.Info);
-
       if (!excluded) {
         assert fAEx || fBEx;
         if ((getHowManyBackups() > 0)
@@ -447,7 +427,6 @@ public class Job extends JobObject implements Cloneable {
                 || fB.getAbsolutePath().contains(Const.BACKUP_FOLDER_NAME))) {
           // don't delete things in the backup folder
         } else if (ab && fBEx && fBIsDir && !fAEx && isDelDirs()) {
-          getLog().printModerate("Redundant: " + fB.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -463,7 +442,6 @@ public class Job extends JobObject implements Cloneable {
               ab,
               this);
         } else if (ab && fBEx && !fBIsDir && !fAEx && isDelFiles()) {
-          getLog().printModerate("Redundant: " + fB.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -479,7 +457,6 @@ public class Job extends JobObject implements Cloneable {
               ab,
               this);
         } else if (!ab && fAEx && fAIsDir && !fBEx && isDelDirs()) {
-          getLog().printModerate("Redundant: " + fA.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -495,7 +472,6 @@ public class Job extends JobObject implements Cloneable {
               ab,
               this);
         } else if (!ab && fAEx && !fAIsDir && !fBEx && isDelFiles()) {
-          getLog().printModerate("Redundant: " + fA.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -523,9 +499,6 @@ public class Job extends JobObject implements Cloneable {
         boolean isDeleteExcluded =
             getSyncMode() != SyncMode.BIMirror && getFilterSet().hasExcludeFilters();
         if (isDeleteExcluded && !fAIsDir && fAEx && isDeleteExcludedFilesA()) {
-          getLog()
-              .printModerate(
-                  "Delete excluded file from Dir A: " + fA.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -542,9 +515,6 @@ public class Job extends JobObject implements Cloneable {
               this);
         }
         if (isDeleteExcluded && fAIsDir && fAEx && isDeleteExcludedDirsA()) {
-          getLog()
-              .printModerate(
-                  "Delete excluded dir from Dir A: " + fA.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -561,9 +531,6 @@ public class Job extends JobObject implements Cloneable {
               this);
         }
         if (isDeleteExcluded && !fBIsDir && fBEx && isDeleteExcludedFilesB()) {
-          getLog()
-              .printModerate(
-                  "Delete excluded file from Dir B: " + fB.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -580,9 +547,6 @@ public class Job extends JobObject implements Cloneable {
               this);
         }
         if (isDeleteExcluded && fBIsDir && fBEx && isDeleteExcludedDirsB()) {
-          getLog()
-              .printModerate(
-                  "Delete excluded dir from Dir B: " + fB.getAbsolutePath(), IconKey.Deleted);
           return new SyncPair(
               fA,
               fB,
@@ -601,35 +565,7 @@ public class Job extends JobObject implements Cloneable {
       } else {
         // !deletionAnalysis && !!excluded
         // copy analysis
-        getLog()
-            .printExcessive(
-                "Copy analysis info A: "
-                    + fA.getAbsolutePath()
-                    + " ["
-                    + (fAEx ? "exists" : "does not exist")
-                    + (fAIsDir ? ", dir" : ", file")
-                    + ", "
-                    + TextFormatTool.getLastModifiedLong(fADate)
-                    + ", "
-                    + fASize
-                    + " bytes]",
-                IconKey.Info);
-        getLog()
-            .printExcessive(
-                "Copy analysis info B: "
-                    + fB.getAbsolutePath()
-                    + " ["
-                    + (fBEx ? "exists" : "does not exist")
-                    + (fBIsDir ? ", dir" : ", file")
-                    + ", "
-                    + TextFormatTool.getLastModifiedLong(fBDate)
-                    + ", "
-                    + fBSize
-                    + " bytes]",
-                IconKey.Info);
-
         if (ab && fAEx && fAIsDir && isCopyAll()) {
-          getLog().printModerate("Copy forced: " + fA.getAbsolutePath(), IconKey.DirA);
           return new SyncPair(
               fA,
               fB,
@@ -647,7 +583,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (!ab && fBEx && fBIsDir && isCopyAll()) {
-          getLog().printModerate("Copy forced: " + fB.getAbsolutePath(), IconKey.DirB);
           return new SyncPair(
               fA,
               fB,
@@ -664,7 +599,6 @@ public class Job extends JobObject implements Cloneable {
               this);
         }
         if (ab && fAEx && !fAIsDir && isCopyAll()) {
-          getLog().printModerate("Copy forced: " + fA.getAbsolutePath(), IconKey.CopyForced);
           return new SyncPair(
               fA,
               fB,
@@ -682,7 +616,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (!ab && fBEx && !fBIsDir && isCopyAll()) {
-          getLog().printModerate("Copy forced: " + fB.getAbsolutePath(), IconKey.CopyForced);
           return new SyncPair(
               fA,
               fB,
@@ -700,7 +633,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (ab && fAEx && !fBEx && fAIsDir && isCopyNew()) {
-          getLog().printModerate("New: " + fA.getAbsolutePath(), IconKey.DirA);
           return new SyncPair(
               fA,
               fB,
@@ -718,7 +650,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (!ab && !fAEx && fBEx && fBIsDir && isCopyNew()) {
-          getLog().printModerate("New: " + fB.getAbsolutePath(), IconKey.DirB);
           return new SyncPair(
               fA,
               fB,
@@ -736,7 +667,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (ab && fAEx && !fBEx && isCopyNew()) {
-          getLog().printModerate("New: " + fA.getAbsolutePath(), IconKey.CopyNew);
           return new SyncPair(
               fA,
               fB,
@@ -754,7 +684,6 @@ public class Job extends JobObject implements Cloneable {
         }
 
         if (!ab && !fAEx && fBEx && isCopyNew()) {
-          getLog().printModerate("New: " + fB.getAbsolutePath(), IconKey.CopyNew);
           return new SyncPair(
               fA,
               fB,
@@ -813,7 +742,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         == SyncConflictResolutionMode.CopyModified))) {
-          getLog().printModerate("Modified: " + fA.getAbsolutePath(), IconKey.CopyModified);
           return new SyncPair(
               fA,
               fB,
@@ -837,7 +765,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyModified)))) {
-          getLog().printModerate("Modified: " + fB.getAbsolutePath(), IconKey.CopyModified);
           return new SyncPair(
               fA,
               fB,
@@ -869,7 +796,6 @@ public class Job extends JobObject implements Cloneable {
                     && getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         == SyncConflictResolutionMode.CopyModified))) {
-          getLog().printModerate("Modified: " + fA.getAbsolutePath(), IconKey.CopyModified);
           return new SyncPair(
               fA,
               fB,
@@ -894,7 +820,6 @@ public class Job extends JobObject implements Cloneable {
                     && getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyModified)))) {
-          getLog().printModerate("Modified: " + fB.getAbsolutePath(), IconKey.CopyModified);
           return new SyncPair(
               fA,
               fB,
@@ -918,7 +843,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyLarger)))) {
-          getLog().printModerate("Larger: " + fA.getAbsolutePath(), IconKey.CopyLarger);
           return new SyncPair(
               fA,
               fB,
@@ -942,7 +866,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyLarger)))) {
-          getLog().printModerate("Larger: " + fB.getAbsolutePath(), IconKey.CopyLarger);
           return new SyncPair(
               fA,
               fB,
@@ -967,9 +890,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyLargerAndModified)))) {
-          getLog()
-              .printModerate(
-                  "Larger & Modified: " + fA.getAbsolutePath(), IconKey.CopyLargerModified);
           return new SyncPair(
               fA,
               fB,
@@ -994,9 +914,6 @@ public class Job extends JobObject implements Cloneable {
                 || (getSyncMode().isBI()
                     && getSyncConflictResolutionMode()
                         .equals(SyncConflictResolutionMode.CopyLargerAndModified)))) {
-          getLog()
-              .printModerate(
-                  "Larger & Modified: " + fB.getAbsolutePath(), IconKey.CopyLargerModified);
           return new SyncPair(
               fA,
               fB,
@@ -1018,11 +935,6 @@ public class Job extends JobObject implements Cloneable {
             && ((!fileASameDatefileB || !fileASameSizefileB)
                 && !getSyncMode().isBI()
                 && getSyncConflictResolutionMode().equals(SyncConflictResolutionMode.CopySource))) {
-          getLog()
-              .printModerate(
-                  "Monodirectional conflict resolution by copying the source: "
-                      + fA.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1042,11 +954,6 @@ public class Job extends JobObject implements Cloneable {
             && ((!fileASameDatefileB || !fileASameSizefileB)
                 && !getSyncMode().isBI()
                 && getSyncConflictResolutionMode().equals(SyncConflictResolutionMode.CopySource))) {
-          getLog()
-              .printModerate(
-                  "Monodirectional conflict resolution by copying the source: "
-                      + fB.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1068,13 +975,6 @@ public class Job extends JobObject implements Cloneable {
                 && getSyncMode().isBI()
                 && getSyncConflictResolutionMode().equals(SyncConflictResolutionMode.CopyRenamed))
             && (fileAIsModified || !fileASameSizefileB)) {
-          getLog()
-              .printModerate(
-                  "Bidirectional conflict resolution by renaming: "
-                      + fA.getAbsolutePath()
-                      + " & "
-                      + fB.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1094,13 +994,6 @@ public class Job extends JobObject implements Cloneable {
                 && getSyncMode().isBI()
                 && getSyncConflictResolutionMode().equals(SyncConflictResolutionMode.CopyRenamed))
             && (fileBIsModified || !fileASameSizefileB)) {
-          getLog()
-              .printModerate(
-                  "Bidirectional conflict resolution by renaming: "
-                      + fA.getAbsolutePath()
-                      + " & "
-                      + fB.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1122,10 +1015,6 @@ public class Job extends JobObject implements Cloneable {
             && (((fileAIsModified || !fileASameSizefileB) && getSyncMode().isBI())
                 || ((!fileASameDatefileB || !fileASameSizefileB) && !getSyncMode().isBI()))
             && getSyncConflictResolutionMode() == SyncConflictResolutionMode.WarnUser) {
-          getLog()
-              .printModerate(
-                  "Sync conflict warning: " + fA.getAbsolutePath() + " & " + fB.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1145,10 +1034,6 @@ public class Job extends JobObject implements Cloneable {
             && (((fileBIsModified || !fileASameSizefileB) && getSyncMode().isBI())
                 || ((!fileASameDatefileB || !fileASameSizefileB) && !getSyncMode().isBI()))
             && getSyncConflictResolutionMode() == SyncConflictResolutionMode.WarnUser) {
-          getLog()
-              .printModerate(
-                  "Sync conflict warning: " + fA.getAbsolutePath() + " & " + fB.getAbsolutePath(),
-                  IconKey.SyncConflict);
           return new SyncPair(
               fA,
               fB,
@@ -1218,15 +1103,19 @@ public class Job extends JobObject implements Cloneable {
       throw new IllegalStateException("Unable to determine analyzed path direction.");
     }
 
-    getLog()
-        .printModerate(
-            (deletionAnalysis
-                    ? "Deletion analysis, checking: "
-                    : "Comparison analysis, comparing: ")
-                + fA.getAbsolutePath()
-                + " AND "
-                + fB.getAbsolutePath(),
-            IconKey.Info);
+    boolean isDirectory =
+        visitedAttributes != null ? visitedAttributes.isDirectory() : Files.isDirectory(p);
+    if (isDirectory) {
+      getLog()
+          .printModerate(
+              (deletionAnalysis
+                      ? "Deletion analysis, checking directory: "
+                      : "Comparison analysis, comparing directory: ")
+                  + fA.getAbsolutePath()
+                  + " AND "
+                  + fB.getAbsolutePath(),
+              IconKey.Info);
+    }
 
     sp =
         analyzeSyncPairStatus(

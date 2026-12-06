@@ -414,11 +414,11 @@ public class MainFrame extends MainFrameObjects {
       }
     } catch (IllegalArgumentException e) {
       DirSyncPro.displayError(
-          "Error while loading configuration '" + file.getAbsolutePath() + "'.");
+          "Error while loading configuration '" + file.getAbsolutePath() + "': " + e.getMessage());
       e.printStackTrace();
     } catch (Exception e) {
       DirSyncPro.displayError(
-          "Error while loading configuration '" + file.getAbsolutePath() + "'.");
+          "Error while loading configuration '" + file.getAbsolutePath() + "': " + e.getMessage());
       e.printStackTrace();
     }
   }

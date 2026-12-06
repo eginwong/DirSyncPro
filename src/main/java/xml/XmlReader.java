@@ -71,7 +71,7 @@ public class XmlReader extends DefaultHandler {
     factory.setNamespaceAware(false);
     factory.setValidating(false);
     factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
     factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
     factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
     factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
@@ -129,7 +129,7 @@ public class XmlReader extends DefaultHandler {
 
       Const.SyncMode sm =
           (atts.getValue(Xml.ATTR_SYNC_MODE) != null)
-              ? Const.SyncMode.valueOf(atts.getValue(Xml.ATTR_SYNC_MODE))
+              ? parseEnum(Const.SyncMode.class, atts.getValue(Xml.ATTR_SYNC_MODE))
               : Const.SyncMode.ABMirror;
       job.setSyncMode(sm);
 
@@ -245,7 +245,7 @@ public class XmlReader extends DefaultHandler {
 
       Const.SymLinkMode slm =
           (atts.getValue(Xml.ATTR_SYM_LINK_MODE) != null)
-              ? Const.SymLinkMode.valueOf(atts.getValue(Xml.ATTR_SYM_LINK_MODE))
+              ? parseEnum(Const.SymLinkMode.class, atts.getValue(Xml.ATTR_SYM_LINK_MODE))
               : Const.SymLinkMode.SkipSymLinks;
       job.setSymLinkMode(slm);
 
@@ -638,6 +638,18 @@ public class XmlReader extends DefaultHandler {
    */
   public List<Job> getJobs() {
     return jobs;
+  }
+
+  private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String value) {
+    String normalizedValue = value.trim();
+    for (E candidate : enumType.getEnumConstants()) {
+      if (candidate.name().equalsIgnoreCase(normalizedValue)
+          || candidate.toString().equalsIgnoreCase(normalizedValue)) {
+        return candidate;
+      }
+    }
+    throw new IllegalArgumentException(
+        "Unrecognized " + enumType.getSimpleName() + " value '" + value + "'");
   }
 
   /**

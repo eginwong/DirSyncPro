@@ -76,6 +76,44 @@ class JobAnalyzeTest {
   }
 
   @Test
+  void analysisLogsOneDirectorySummaryAndNoFileDetailsAtExcessiveLevel() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
+    Path sourceDir = Files.createDirectories(sourceRoot.resolve("nested"));
+    Files.createDirectories(targetRoot.resolve("nested"));
+    for (int i = 0; i < 5; i++) {
+      Files.writeString(sourceDir.resolve("file-" + i + ".txt"), "new");
+    }
+
+    Sync sync = DirSyncPro.getSync();
+    sync.setLogLevel(Const.LogLevel.Excessive);
+    sync.getLog().cleanMessages();
+    Job job = new Job(true);
+    job.setName("directory-analysis-logging");
+    job.setSrc(sourceRoot.toString());
+    job.setDst(targetRoot.toString());
+    job.setSyncMode(Const.SyncMode.ABMirror);
+    job.setCopyNew(true);
+
+    job.analyze();
+
+    int directoryAnalysisMessages = 0;
+    for (int i = 0; i < sync.getLog().getMessages().viewSize(); i++) {
+      String message = sync.getLog().getMessages().getFilteredView(i).toString();
+      if (message.startsWith("Comparison analysis, comparing directory:")) {
+        directoryAnalysisMessages++;
+        assertTrue(message.contains(sourceDir.toString()));
+      }
+      assertFalse(message.contains("Comparison analysis, comparing: " + sourceDir));
+      for (int fileIndex = 0; fileIndex < 5; fileIndex++) {
+        assertFalse(message.contains("file-" + fileIndex + ".txt"));
+      }
+    }
+    assertEquals(1, directoryAnalysisMessages);
+    assertEquals(5, sync.getSyncQ().size());
+  }
+
+  @Test
   void pairedPathCacheRemainsBoundedForLargeTrees() throws Exception {
     Job job = new Job(true);
     Method resolvePairedPath =
