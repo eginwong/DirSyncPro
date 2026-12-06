@@ -27,6 +27,7 @@ import dirsyncpro.gui.mainframe.MainFrame;
 import dirsyncpro.sync.Sync;
 import dirsyncpro.tools.FileTools;
 import dirsyncpro.tools.Log;
+import dirsyncpro.tools.StartupDiagnostics;
 import dirsyncpro.tools.TextFormatTool;
 import dirsyncpro.updater.Updater;
 import java.awt.Color;
@@ -134,6 +135,13 @@ public class DirSyncPro {
    * @throws Exception
    */
   public static void main(String[] args) throws Exception {
+    try {
+      StartupDiagnostics.initialize();
+    } catch (IOException e) {
+      System.err.println("Unable to initialize startup diagnostics: " + e.getMessage());
+      e.printStackTrace();
+    }
+
     System.out.println(Const.PROGRAM);
     System.out.println(Const.COPYRIGHT);
     System.out.println(Const.LICENSE);

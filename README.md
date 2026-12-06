@@ -12,6 +12,12 @@ How to run DirSync Pro:
   dirsyncpro-heap-dump.hprof
   dirsyncpro-gc.log
 
+  Application startup output and Java errors are captured in an append-only log:
+  Windows: %LOCALAPPDATA%\DirSyncPro\logs\startup.log
+  Fallback: %USERPROFILE%\.DirSyncPro\logs\startup.log, then the system temp folder.
+  Include startup.log when reporting a Windows app launch failure. Errors that
+  occur before the Java application starts cannot be written by this log.
+
 Building and packaging locally:
   Prerequisites:
     - JDK 21 or newer (the project is compiled and tested with Java 21)
