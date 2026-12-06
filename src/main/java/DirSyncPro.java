@@ -36,6 +36,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -461,12 +462,37 @@ public class DirSyncPro {
       hp = null;
     }
     String filename = new File(hp, Const.PROPERTIES_FILENAME).getCanonicalPath();
+    File propertyFile = new File(filename);
+
+    if (!propertyFile.exists()) {
+      List<File> previousPropertiesFiles =
+          List.of(
+              new File(getProgramPath(), Const.PROPERTIES_FILENAME),
+              new File(
+                  System.getProperty("user.home") + File.separator + Const.dspHomeDir,
+                  Const.PROPERTIES_FILENAME));
+      for (File previousProperties : previousPropertiesFiles) {
+        if (previousProperties.isFile()
+            && !previousProperties.getCanonicalFile().equals(propertyFile.getCanonicalFile())) {
+          try {
+            Files.copy(previousProperties.toPath(), propertyFile.toPath());
+            break;
+          } catch (IOException e) {
+            System.err.println(
+                "Could not migrate properties from "
+                    + previousProperties.getAbsolutePath()
+                    + ": "
+                    + e.getMessage());
+          }
+        }
+      }
+    }
 
     // init properties
     properties = new Properties();
 
     // if program properties exist, load them
-    if (new File(filename).exists()) {
+    if (propertyFile.exists()) {
       properties.load(new FileInputStream(filename));
     }
 
@@ -564,6 +590,21 @@ public class DirSyncPro {
         // log.printMinimal("'dirsyncpro.home' property is set but the corresponding directory is
         // not wriable!", Const.IconKey.Warning);
         // log.printMinimal("Trying the program folder...", Const.IconKey.Warning);
+      }
+
+      String localAppData = System.getenv("LOCALAPPDATA");
+      if (Const.OS_IS_WINDOWS && localAppData != null && !localAppData.isBlank()) {
+        path = localAppData + File.separator + "DirSyncPro";
+        try {
+          Files.createDirectories(new File(path).toPath());
+          if (FileTools.directoryIsWritable(path)) {
+            homePath = path;
+            homePathSet = true;
+            return;
+          }
+        } catch (IOException e) {
+          System.err.println("Could not use DirSync Pro user data folder '" + path + "': " + e);
+        }
       }
 
       path = getProgramPath();

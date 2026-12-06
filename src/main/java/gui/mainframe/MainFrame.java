@@ -741,6 +741,10 @@ public class MainFrame extends MainFrameObjects {
     if (enableScheduleEngineMenuItem != null) {
       enableScheduleEngineMenuItem.setText(
           enabled ? "Disable Schedule Engine" : "Enable Schedule Engine");
+      enableScheduleEngineMenuItem.setIcon(
+          new javax.swing.ImageIcon(
+              getClass()
+                  .getResource(enabled ? "/icons/stopSchedule.png" : "/icons/startSchedule.png")));
     }
 
     int scheduleTabIndex = -1;

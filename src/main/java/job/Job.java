@@ -83,7 +83,7 @@ public class Job extends JobObject implements Cloneable {
    * Mirror trees below this threshold use the relative-path index. Larger trees use the streaming
    * visitor so that scanning does not retain every path and wrapper object in memory.
    */
-  static final int MIRROR_INDEX_MAX_ENTRIES = 10_000;
+  static final int MIRROR_INDEX_MAX_ENTRIES = 3_000;
 
   /** Initializes a new Directory. */
   private Job() {
@@ -1249,6 +1249,20 @@ public class Job extends JobObject implements Cloneable {
 
   private boolean countEntriesBeforeLimit(Path root, int[] counted) throws IOException {
     int maxDepth = (isRecursive() ? Integer.MAX_VALUE : 1);
+    if (DirSyncPro.isGuiMode()) {
+      DirSyncPro.getGui()
+          .registerProgressBars(
+              -1,
+              -1,
+              0,
+              "",
+              false,
+              counted[0],
+              MIRROR_INDEX_MAX_ENTRIES,
+              "Preparing analysis: checking directory size for " + this.name,
+              false);
+    }
+
     Files.walkFileTree(
         root,
         (getSymLinkMode() == SymLinkMode.FollowSymLinks
@@ -1266,6 +1280,7 @@ public class Job extends JobObject implements Cloneable {
             }
             if (depth > 0) {
               counted[0]++;
+              updateMirrorPreparationProgress(counted[0]);
               if (counted[0] >= MIRROR_INDEX_MAX_ENTRIES) {
                 return FileVisitResult.TERMINATE;
               }
@@ -1276,6 +1291,7 @@ public class Job extends JobObject implements Cloneable {
           @Override
           public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
             counted[0]++;
+            updateMirrorPreparationProgress(counted[0]);
             if (counted[0] >= MIRROR_INDEX_MAX_ENTRIES) {
               return FileVisitResult.TERMINATE;
             }
@@ -1283,6 +1299,22 @@ public class Job extends JobObject implements Cloneable {
           }
         });
     return counted[0] >= MIRROR_INDEX_MAX_ENTRIES;
+  }
+
+  private void updateMirrorPreparationProgress(int counted) {
+    if (DirSyncPro.isGuiMode() && (counted % 100 == 0 || counted >= MIRROR_INDEX_MAX_ENTRIES)) {
+      DirSyncPro.getGui()
+          .registerProgressBars(
+              -1,
+              -1,
+              0,
+              "",
+              false,
+              counted,
+              MIRROR_INDEX_MAX_ENTRIES,
+              "Preparing analysis: checking directory size for " + this.name,
+              false);
+    }
   }
 
   private boolean mirrorUsesTreeIndex(Path sourceRoot, Path targetRoot) {
@@ -1509,13 +1541,23 @@ public class Job extends JobObject implements Cloneable {
       throw new IncompleteConfigurationException();
     }
     if (syncMode == SyncMode.ABMirror) {
-      if (mirrorUsesTreeIndex(fA.toPath(), fB.toPath())) {
+      boolean useTreeIndex = mirrorUsesTreeIndex(fA.toPath(), fB.toPath());
+      if (DirSyncPro.isGuiMode()) {
+        DirSyncPro.getGui()
+            .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
+      }
+      if (useTreeIndex) {
         generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), true);
       } else {
         generateSyncQ(fA.toPath(), fB.toPath(), true);
       }
     } else if (syncMode == SyncMode.BAMirror) {
-      if (mirrorUsesTreeIndex(fB.toPath(), fA.toPath())) {
+      boolean useTreeIndex = mirrorUsesTreeIndex(fB.toPath(), fA.toPath());
+      if (DirSyncPro.isGuiMode()) {
+        DirSyncPro.getGui()
+            .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
+      }
+      if (useTreeIndex) {
         generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), false);
       } else {
         generateSyncQ(fA.toPath(), fB.toPath(), false);

@@ -153,7 +153,7 @@ Queue sizes remained unchanged. Because the large-tree result regressed and the 
 A staged implementation expanded indexed traversal beyond the kept unidirectional mirror modes. It produced 102/101/232 ms averages for 100/500/1500 files, compared with the existing 77/77/177 ms baseline. Queue sizes were unchanged, but the experiment was 32% slower at 100 files, 31% slower at 500 files, and 31% slower at 1500 files. The implementation was reverted and must not be restored without a controlled index/no-index comparison.
 
 ### Large-tree mirror strategy
-The relative-path index is retained below 10,000 entries because it showed a controlled 100/500/1500-file benefit. At or above that threshold, `ABMirror` and `BAMirror` use streaming traversal to avoid retaining every relative path, path wrapper, and index entry in memory.
+The relative-path index is retained below 3,000 combined directory/file entries because it showed a controlled 100/500/1500-file benefit. The bounded strategy probe was reduced from 10,000 to 3,000 entries to reduce pre-analysis filesystem work; the GUI now reports preparation progress while the probe runs. At or above the threshold, `ABMirror` and `BAMirror` use streaming traversal to avoid retaining every relative path, path wrapper, and index entry in memory.
 
 A local macOS filesystem comparison using 100,000 source files plus 100,000 target files produced:
 

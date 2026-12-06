@@ -27,7 +27,7 @@ public class JobAnalyzeBenchmark {
   private static void runScenario(Path benchmarkRoot, int fileCount) throws Exception {
     System.out.println("\n=== Scenario: " + fileCount + " files ===");
     String strategy =
-        fileCount >= Job.MIRROR_INDEX_MAX_ENTRIES ? "streaming" : "relative-path index";
+        fileCount >= Job.MIRROR_INDEX_MAX_ENTRIES ? "likely streaming" : "relative-path index";
     System.out.println("mirror strategy: " + strategy);
     Path homeDir = benchmarkRoot.resolve("home-" + fileCount);
     Files.createDirectories(homeDir);

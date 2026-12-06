@@ -143,12 +143,12 @@ Experiment:
 - These results were effectively within noise and showed no repeatable large-tree advantage for retaining both traversal indexes.
 
 Implementation:
-- Mirror modes now sample both roots up to a bounded threshold of 10,000 directory/file entries.
+- Mirror modes sample both roots up to a bounded threshold of 10,000 directory/file entries (the current cap was later reduced to 3,000 to reduce pre-analysis delay).
 - Below the threshold, `ABMirror` and `BAMirror` use the relative-path index.
 - At or above the threshold, mirror modes use the streaming `generateSyncQ()` visitor, which does not retain the complete entry index.
 - Bidirectional and custom modes remain unchanged.
 
-Status: kept. The threshold avoids the large-tree index allocation while preserving the small-tree optimization; benchmark coverage now includes 10,000, 50,000, and 100,000-file scenarios.
+Status: kept. The threshold avoids the large-tree index allocation while preserving the small-tree optimization; benchmark coverage includes 10,000, 50,000, and 100,000-file scenarios. The current bounded probe is 3,000 entries and shows preparation progress in the GUI.
 
 ## Experiment log summary
 Status legend:
@@ -169,7 +169,7 @@ Status legend:
 11. ❎ Rejected: bucketed queue views by status; controlled benchmark was 69/81/187 ms versus 90/87/180 ms, with mixed gains and a 1500-file regression
 12. ❎ Rejected: comparison-predicate helper extraction; 19 tests passed, benchmark averaged 178/218/365 ms and the change was reverted
 13. ✅ Completed: removed unreferenced `FileLister` standalone demo utility
-14. ✅ Kept: thresholded mirror traversal; relative-path indexes remain enabled below 10,000 entries and large mirrors use streaming analysis
+14. ✅ Kept: thresholded mirror traversal; relative-path indexes remain enabled below 3,000 entries and large mirrors use streaming analysis
 
 ## Recommendation
 The unidirectional mirror traversal index remains useful for small and medium trees, but large mirror trees use the streaming visitor to avoid retaining a full index. Bucketed queue views are rejected: the current benchmark showed mixed gains (69/81 ms at 100/500 files) but a 1500-file regression (187 ms versus 180 ms) and does not exercise UI filter workloads. The bidirectional/custom traversal expansion is also rejected. Additional optimization should start with a profiler and a 100,000+ file benchmark, because at large scales filesystem enumeration, queue allocation, and GC are likely to dominate the comparison micro-optimizations.

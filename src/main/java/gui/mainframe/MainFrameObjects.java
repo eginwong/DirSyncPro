@@ -2275,6 +2275,8 @@ public abstract class MainFrameObjects extends javax.swing.JFrame {
     helpMenu.add(contentsMenuItem);
 
     enableScheduleEngineMenuItem = new javax.swing.JMenuItem();
+    enableScheduleEngineMenuItem.setIcon(
+        new javax.swing.ImageIcon(getClass().getResource("/icons/startSchedule.png"))); // NOI18N
     enableScheduleEngineMenuItem.setText("Enable Schedule Engine");
     enableScheduleEngineMenuItem.addActionListener(
         new java.awt.event.ActionListener() {

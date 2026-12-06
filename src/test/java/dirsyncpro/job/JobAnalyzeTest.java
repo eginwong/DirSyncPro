@@ -1,6 +1,8 @@
 package dirsyncpro.job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dirsyncpro.Const;
 import dirsyncpro.DirSyncPro;
@@ -92,6 +94,23 @@ class JobAnalyzeTest {
     cacheField.setAccessible(true);
     Map<?, ?> cache = (Map<?, ?>) cacheField.get(job);
     assertEquals(Job.PAIRED_PATH_CACHE_MAX_ENTRIES, cache.size());
+  }
+
+  @Test
+  void mirrorStrategyProbeStopsAtItsEntryLimit() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
+    Method mirrorUsesTreeIndex =
+        Job.class.getDeclaredMethod("mirrorUsesTreeIndex", Path.class, Path.class);
+    mirrorUsesTreeIndex.setAccessible(true);
+
+    assertTrue((boolean) mirrorUsesTreeIndex.invoke(new Job(true), sourceRoot, targetRoot));
+
+    for (int i = 0; i < Job.MIRROR_INDEX_MAX_ENTRIES; i++) {
+      Files.createFile(sourceRoot.resolve("file-" + i));
+    }
+
+    assertFalse((boolean) mirrorUsesTreeIndex.invoke(new Job(true), sourceRoot, targetRoot));
   }
 
   @Test

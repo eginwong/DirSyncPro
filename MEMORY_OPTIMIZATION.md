@@ -16,9 +16,15 @@ than simply increasing the cap.
 The small-tree optimization for `ABMirror` and `BAMirror` retains a relative-path
 index. Large mirror trees use streaming traversal:
 
-- The index is enabled below 10,000 directory/file entries.
+- The index is enabled below 3,000 directory/file entries.
 - At or above the threshold, mirror modes do not retain the complete index.
 - This is implemented in `src/main/java/job/Job.java`.
+
+Mirror strategy selection performs a bounded pre-scan before the actual analysis.
+The cap is 3,000 combined entries, down from 10,000, and the GUI now shows
+indeterminate preparation progress followed by entry-count progress during this
+pre-scan. This reduces repeated filesystem metadata work before analysis begins
+and avoids leaving the user with a zero-progress display during the probe.
 
 The traversal-index work is already addressing directory enumeration memory. It
 should not be expanded without new profiling and controlled benchmarks.

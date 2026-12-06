@@ -16,6 +16,8 @@ How to run DirSync Pro:
   Fallback: %USERPROFILE%\.DirSyncPro\logs\startup.log, then the system temp folder.
   Include startup.log when reporting a Windows app launch failure. Errors that
   occur before the Java application starts cannot be written by this log.
+  On Windows, application settings are stored under %LOCALAPPDATA%\DirSyncPro
+  so the app does not need administrator permissions to save properties.
 
 Building and packaging locally:
   Prerequisites:
