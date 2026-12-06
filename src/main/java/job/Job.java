@@ -1274,6 +1274,9 @@ public class Job extends JobObject implements Cloneable {
 
           @Override
           public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+            if (DirSyncPro.getSync().isStopping()) {
+              return FileVisitResult.TERMINATE;
+            }
             depth++;
             if (depth > 0 && counted[0] >= MIRROR_INDEX_MAX_ENTRIES) {
               return FileVisitResult.TERMINATE;
@@ -1290,6 +1293,9 @@ public class Job extends JobObject implements Cloneable {
 
           @Override
           public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+            if (DirSyncPro.getSync().isStopping()) {
+              return FileVisitResult.TERMINATE;
+            }
             counted[0]++;
             updateMirrorPreparationProgress(counted[0]);
             if (counted[0] >= MIRROR_INDEX_MAX_ENTRIES) {
@@ -1321,6 +1327,9 @@ public class Job extends JobObject implements Cloneable {
     try {
       int[] counted = {0};
       if (countEntriesBeforeLimit(sourceRoot, counted)) {
+        return false;
+      }
+      if (DirSyncPro.getSync().isStopping()) {
         return false;
       }
       return !countEntriesBeforeLimit(targetRoot, counted);
@@ -1542,6 +1551,9 @@ public class Job extends JobObject implements Cloneable {
     }
     if (syncMode == SyncMode.ABMirror) {
       boolean useTreeIndex = mirrorUsesTreeIndex(fA.toPath(), fB.toPath());
+      if (DirSyncPro.getSync().isStopping()) {
+        return;
+      }
       if (DirSyncPro.isGuiMode()) {
         DirSyncPro.getGui()
             .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
@@ -1553,6 +1565,9 @@ public class Job extends JobObject implements Cloneable {
       }
     } else if (syncMode == SyncMode.BAMirror) {
       boolean useTreeIndex = mirrorUsesTreeIndex(fB.toPath(), fA.toPath());
+      if (DirSyncPro.getSync().isStopping()) {
+        return;
+      }
       if (DirSyncPro.isGuiMode()) {
         DirSyncPro.getGui()
             .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);

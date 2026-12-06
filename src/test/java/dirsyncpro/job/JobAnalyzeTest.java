@@ -114,6 +114,25 @@ class JobAnalyzeTest {
   }
 
   @Test
+  void mirrorStrategyProbeStopsImmediatelyWhenAnalysisIsCancelled() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    for (int i = 0; i < Job.MIRROR_INDEX_MAX_ENTRIES; i++) {
+      Files.createFile(sourceRoot.resolve("file-" + i));
+    }
+
+    Sync sync = DirSyncPro.getSync();
+    sync.setState(Sync.STOPPING);
+    Method countEntriesBeforeLimit =
+        Job.class.getDeclaredMethod("countEntriesBeforeLimit", Path.class, int[].class);
+    countEntriesBeforeLimit.setAccessible(true);
+    int[] counted = {0};
+
+    countEntriesBeforeLimit.invoke(new Job(true), sourceRoot, counted);
+
+    assertEquals(0, counted[0]);
+  }
+
+  @Test
   void mirrorModeDetectsModifiedFilesByTimestamp() throws Exception {
     Path sourceRoot = tempDir.resolve("source");
     Path targetRoot = tempDir.resolve("target");
