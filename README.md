@@ -7,10 +7,9 @@ How to run DirSync Pro:
   command to run DirSync Pro with 1GB (adjust to own will):
   java -Xmx1G -jar dirsyncpro.jar
 
-  Native packages use 1GB maximum heap memory. They also write heap and GC
-  diagnostics on memory failures when JVM logging is available:
+  Native packages use 1GB maximum heap memory and write a heap dump on
+  out-of-memory errors when the launcher's working directory is writable:
   dirsyncpro-heap-dump.hprof
-  dirsyncpro-gc.log
 
   Application startup output and Java errors are captured in an append-only log:
   Windows: %LOCALAPPDATA%\DirSyncPro\logs\startup.log
