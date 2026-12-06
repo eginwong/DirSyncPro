@@ -98,8 +98,16 @@ class JobAnalyzeTest {
     job.analyze();
 
     int directoryAnalysisMessages = 0;
+    int analysisSummaryMessages = 0;
     for (int i = 0; i < sync.getLog().getMessages().viewSize(); i++) {
       String message = sync.getLog().getMessages().getFilteredView(i).toString();
+      if (message.startsWith("Analysis summary:")) {
+        analysisSummaryMessages++;
+        assertTrue(message.contains("traversal="));
+        assertTrue(message.contains("attributeReads="));
+        assertTrue(message.contains("contentComparisons="));
+        assertTrue(message.contains("queuedOperations=5/"));
+      }
       if (message.startsWith("Comparison analysis, comparing directory:")) {
         directoryAnalysisMessages++;
         assertTrue(message.contains(sourceDir.toString()));
@@ -110,6 +118,7 @@ class JobAnalyzeTest {
       }
     }
     assertEquals(1, directoryAnalysisMessages);
+    assertEquals(1, analysisSummaryMessages);
     assertEquals(5, sync.getSyncQ().size());
   }
 

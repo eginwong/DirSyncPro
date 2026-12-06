@@ -84,6 +84,62 @@ public class Job extends JobObject implements Cloneable {
    */
   static final int MIRROR_INDEX_MAX_ENTRIES = 3_000;
 
+  private AnalysisMetrics analysisMetrics;
+
+  private static class AnalysisMetrics {
+    long startedNanos;
+    long mirrorPreparationNanos;
+    long traversalNanos;
+    long attributeReadNanos;
+    long contentComparisonNanos;
+    long pairEvaluationNanos;
+    long queueInsertionNanos;
+    long visitedDirectories;
+    long visitedFiles;
+    long attributeReads;
+    long contentComparisons;
+    long comparedPairs;
+    long queuedOperations;
+
+    AnalysisMetrics() {
+      startedNanos = System.nanoTime();
+    }
+
+    private long millis(long nanos) {
+      return nanos / 1_000_000;
+    }
+
+    String summary(boolean cancelled) {
+      long totalNanos = System.nanoTime() - startedNanos;
+      return "Analysis summary: "
+          + (cancelled ? "cancelled, " : "completed, ")
+          + "total="
+          + millis(totalNanos)
+          + "ms, mirrorPreparation="
+          + millis(mirrorPreparationNanos)
+          + "ms, traversal="
+          + millis(traversalNanos)
+          + "ms, pairEvaluation="
+          + millis(pairEvaluationNanos)
+          + "ms, attributeReads="
+          + attributeReads
+          + "/"
+          + millis(attributeReadNanos)
+          + "ms, contentComparisons="
+          + contentComparisons
+          + "/"
+          + millis(contentComparisonNanos)
+          + "ms, queuedOperations="
+          + queuedOperations
+          + "/"
+          + millis(queueInsertionNanos)
+          + "ms, visitedDirectories="
+          + visitedDirectories
+          + ", visitedFiles="
+          + visitedFiles;
+    }
+  }
+
   /** Initializes a new Directory. */
   private Job() {
     init();
@@ -292,6 +348,9 @@ public class Job extends JobObject implements Cloneable {
       if (DirSyncPro.getSync().isStopping()) {
         return FileVisitResult.TERMINATE;
       }
+      if (analysisMetrics != null) {
+        analysisMetrics.visitedFiles++;
+      }
       if (filters.matchesAnyIncludeFilter(file)) {
         if (filters.matchesAnyExcludeFilter(file)) {
           analyzeFilePair(file, ab, deletionAnalysis, true, attr, false);
@@ -308,6 +367,9 @@ public class Job extends JobObject implements Cloneable {
       depth++;
       if (DirSyncPro.getSync().isStopping()) {
         return FileVisitResult.TERMINATE;
+      }
+      if (depth > 0 && analysisMetrics != null) {
+        analysisMetrics.visitedDirectories++;
       }
       if (depth == 0) {
         // skip the root folders (src/dst)
@@ -718,11 +780,18 @@ public class Job extends JobObject implements Cloneable {
             && getSyncCompareMode() == Const.CompareMode.CompareFileContents
             && fA.isFile()
             && fB.isFile()) {
+          long contentComparisonStarted = System.nanoTime();
           try {
             modCompare = FileTools.checksumIdentical(fA, fB) ? 0 : 1;
           } catch (WarningException we) {
             getLog().printMinimal("Warning: " + we.getMessage(), IconKey.Warning);
             DirSyncPro.getSync().setError(SyncError.Warning);
+          } finally {
+            if (analysisMetrics != null) {
+              analysisMetrics.contentComparisons++;
+              analysisMetrics.contentComparisonNanos +=
+                  System.nanoTime() - contentComparisonStarted;
+            }
           }
           fileAIsModified = fileBIsModified = (modCompare == 1);
         }
@@ -1064,7 +1133,15 @@ public class Job extends JobObject implements Cloneable {
             || getSymLinkMode() == SymLinkMode.FollowSymLinks)) {
       return visitedAttributes;
     }
-    return Files.readAttributes(file.toPath(), BasicFileAttributes.class);
+    long started = System.nanoTime();
+    try {
+      return Files.readAttributes(file.toPath(), BasicFileAttributes.class);
+    } finally {
+      if (analysisMetrics != null) {
+        analysisMetrics.attributeReads++;
+        analysisMetrics.attributeReadNanos += System.nanoTime() - started;
+      }
+    }
   }
 
   private void analyzeFilePair(Path p, boolean ab, boolean deletionAnalysis, boolean excluded) {
@@ -1117,12 +1194,37 @@ public class Job extends JobObject implements Cloneable {
               IconKey.Info);
     }
 
-    sp =
-        analyzeSyncPairStatus(
-            fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
+    sp = evaluatePair(fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
 
     if (sp != null && sp.getSyncPairStatus() != null) {
+      long queueInsertionStarted = System.nanoTime();
       DirSyncPro.getSync().getSyncQ().add(sp);
+      if (analysisMetrics != null) {
+        analysisMetrics.queuedOperations++;
+        analysisMetrics.queueInsertionNanos += System.nanoTime() - queueInsertionStarted;
+      }
+    }
+  }
+
+  private SyncPair evaluatePair(
+      File fA,
+      File fB,
+      boolean ab,
+      boolean deletionAnalysis,
+      boolean excluded,
+      BasicFileAttributes visitedAttributes,
+      boolean visitedIsA) {
+    if (analysisMetrics == null) {
+      return analyzeSyncPairStatus(
+          fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
+    }
+    analysisMetrics.comparedPairs++;
+    long started = System.nanoTime();
+    try {
+      return analyzeSyncPairStatus(
+          fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
+    } finally {
+      analysisMetrics.pairEvaluationNanos += System.nanoTime() - started;
     }
   }
 
@@ -1251,6 +1353,9 @@ public class Job extends JobObject implements Cloneable {
             if (depth == 0) {
               return FileVisitResult.CONTINUE;
             }
+            if (analysisMetrics != null) {
+              analysisMetrics.visitedDirectories++;
+            }
             if (!filterSet.matchesAnyIncludeFilter(dir)) {
               return FileVisitResult.SKIP_SUBTREE;
             }
@@ -1268,6 +1373,9 @@ public class Job extends JobObject implements Cloneable {
           public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
             if (DirSyncPro.getSync().isStopping()) {
               return FileVisitResult.TERMINATE;
+            }
+            if (analysisMetrics != null) {
+              analysisMetrics.visitedFiles++;
             }
             if (filterSet.matchesAnyIncludeFilter(file)) {
               boolean excluded = filterSet.matchesAnyExcludeFilter(file);
@@ -1289,6 +1397,7 @@ public class Job extends JobObject implements Cloneable {
     pathB = new File(dirB).toPath();
     resetPairedPathCache();
 
+    long traversalStarted = System.nanoTime();
     try {
       Path sourceRoot = ab ? pA : pB;
       Path targetRoot = ab ? pB : pA;
@@ -1317,6 +1426,10 @@ public class Job extends JobObject implements Cloneable {
       getLog()
           .printMinimal(
               "Unable to analyze: " + this.name + " (" + exc.getMessage() + ")", IconKey.Error);
+    } finally {
+      if (analysisMetrics != null) {
+        analysisMetrics.traversalNanos += System.nanoTime() - traversalStarted;
+      }
     }
   }
 
@@ -1334,6 +1447,7 @@ public class Job extends JobObject implements Cloneable {
       DirSyncPro.getGui()
           .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
     }
+    long traversalStarted = System.nanoTime();
     try {
       // deletion Analysis
       // do not delete stuff in Bidirectional Sync Mode
@@ -1384,6 +1498,10 @@ public class Job extends JobObject implements Cloneable {
       getLog()
           .printMinimal(
               "Unable to analyze: " + this.name + " (" + exc.getMessage() + ")", IconKey.Error);
+    } finally {
+      if (analysisMetrics != null) {
+        analysisMetrics.traversalNanos += System.nanoTime() - traversalStarted;
+      }
     }
   }
 
@@ -1438,45 +1556,56 @@ public class Job extends JobObject implements Cloneable {
               " Directory B: '" + fB.getAbsolutePath() + "' isn't a directory!", IconKey.Error);
       throw new IncompleteConfigurationException();
     }
-    if (syncMode == SyncMode.ABMirror) {
-      boolean useTreeIndex = mirrorUsesTreeIndex(fA.toPath(), fB.toPath());
-      if (DirSyncPro.getSync().isStopping()) {
-        return;
-      }
-      if (DirSyncPro.isGuiMode()) {
-        DirSyncPro.getGui()
-            .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
-      }
-      if (useTreeIndex) {
-        generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), true);
-      } else {
+    analysisMetrics = new AnalysisMetrics();
+    try {
+      if (syncMode == SyncMode.ABMirror) {
+        long preparationStarted = System.nanoTime();
+        boolean useTreeIndex = mirrorUsesTreeIndex(fA.toPath(), fB.toPath());
+        analysisMetrics.mirrorPreparationNanos += System.nanoTime() - preparationStarted;
+        if (DirSyncPro.getSync().isStopping()) {
+          return;
+        }
+        if (DirSyncPro.isGuiMode()) {
+          DirSyncPro.getGui()
+              .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
+        }
+        if (useTreeIndex) {
+          generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), true);
+        } else {
+          generateSyncQ(fA.toPath(), fB.toPath(), true);
+        }
+      } else if (syncMode == SyncMode.BAMirror) {
+        long preparationStarted = System.nanoTime();
+        boolean useTreeIndex = mirrorUsesTreeIndex(fB.toPath(), fA.toPath());
+        analysisMetrics.mirrorPreparationNanos += System.nanoTime() - preparationStarted;
+        if (DirSyncPro.getSync().isStopping()) {
+          return;
+        }
+        if (DirSyncPro.isGuiMode()) {
+          DirSyncPro.getGui()
+              .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
+        }
+        if (useTreeIndex) {
+          generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), false);
+        } else {
+          generateSyncQ(fA.toPath(), fB.toPath(), false);
+        }
+      } else if (syncMode == SyncMode.ABFull
+          || syncMode == SyncMode.ABContribute
+          || syncMode == SyncMode.ABCustom) {
         generateSyncQ(fA.toPath(), fB.toPath(), true);
-      }
-    } else if (syncMode == SyncMode.BAMirror) {
-      boolean useTreeIndex = mirrorUsesTreeIndex(fB.toPath(), fA.toPath());
-      if (DirSyncPro.getSync().isStopping()) {
-        return;
-      }
-      if (DirSyncPro.isGuiMode()) {
-        DirSyncPro.getGui()
-            .registerProgressBars(-1, -1, 0, "", false, 0, 100, "Analyzing: " + this.name, true);
-      }
-      if (useTreeIndex) {
-        generateIndexedMirrorSyncQ(fA.toPath(), fB.toPath(), false);
-      } else {
+      } else if (syncMode == SyncMode.BAFull
+          || syncMode == SyncMode.BAContribute
+          || syncMode == SyncMode.BACustom) {
+        generateSyncQ(fA.toPath(), fB.toPath(), false);
+      } else if (syncMode.isBI()) {
+        generateSyncQ(fA.toPath(), fB.toPath(), true);
         generateSyncQ(fA.toPath(), fB.toPath(), false);
       }
-    } else if (syncMode == SyncMode.ABFull
-        || syncMode == SyncMode.ABContribute
-        || syncMode == SyncMode.ABCustom) {
-      generateSyncQ(fA.toPath(), fB.toPath(), true);
-    } else if (syncMode == SyncMode.BAFull
-        || syncMode == SyncMode.BAContribute
-        || syncMode == SyncMode.BACustom) {
-      generateSyncQ(fA.toPath(), fB.toPath(), false);
-    } else if (syncMode.isBI()) {
-      generateSyncQ(fA.toPath(), fB.toPath(), true);
-      generateSyncQ(fA.toPath(), fB.toPath(), false);
+    } finally {
+      getLog()
+          .printMinimal(analysisMetrics.summary(DirSyncPro.getSync().isStopping()), IconKey.Info);
+      analysisMetrics = null;
     }
   }
 

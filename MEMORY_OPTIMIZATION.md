@@ -204,10 +204,51 @@ Validation: the 10,000-file streaming benchmark completed with a queue of
 confirms the streaming analysis result shape; peak heap was not measured, so
 the memory reduction from compact filter indexes still needs heap profiling.
 
-If future profiling shows enumeration dominates, investigate a persistent
-per-file metadata index only as a performance hint: validate it against current
-filesystem attributes on every run, and always walk enough of the tree to detect
-deletions. It is not expected to reduce heap usage by itself.
+### Persistent manifest investigation
+
+The current comparison already reads file attributes and, in the default
+`CompareFileSizesDates` mode, skips matching files when size and modification
+time match. A manifest containing only those attributes would not avoid
+directory enumeration, and validating the attributes still requires filesystem
+metadata reads. It is therefore unlikely to materially speed up the common
+monthly run by itself. Loading a tree-sized manifest into a `HashMap` would also
+work against the large-tree streaming and memory goals.
+
+To skip enumeration safely, the application would need a reliable change
+journal or snapshot source, not just cached attributes or directory timestamps.
+An OS-specific journal could be an optional accelerator, but must fall back to a
+full scan when unavailable, out of retention, or reporting lost events. The
+current Java `WatchService` is not suitable as a durable journal: it is not
+active while the application is closed, and its overflow event is currently
+ignored.
+
+If profiling justifies implementation, first benchmark time spent enumerating,
+reading attributes, comparing contents, and creating sync operations on the
+actual backup workload. A safe prototype should:
+
+- Keep the existing full-scan path as the correctness fallback.
+- Use a disk-backed index rather than loading all paths into heap.
+- Key state by normalized source/destination roots and all comparison-affecting
+  job options (including filters and symlink behavior); invalidate on mismatch.
+- Treat the manifest as a cache, not authority. Preserve the existing
+  compare-mode semantics, and do not reuse cached hashes to skip content
+  comparisons when correctness requires rereading file contents.
+- Publish state atomically only after a completed scan/sync; discard or recover
+  incomplete state after cancellation, I/O errors, or process failure.
+
+No persistent manifest is implemented. Recommendation: do not add a generic
+metadata manifest until profiling shows a meaningful bottleneck; investigate a
+platform-specific change-journal accelerator separately if avoiding full
+enumeration is a requirement.
+
+Each analyzed job now writes one compact `Analysis summary` line at minimal log
+level. It records total time, mirror-strategy preparation time, traversal time,
+pair-evaluation time, actual attribute-read and content-comparison counts and
+durations, queued-operation count and insertion time, and visited file and
+directory counts. Timings for traversal, pair evaluation, attribute reads, and
+content comparisons overlap; treat them as diagnostic intervals, not additive
+components. This provides a low-volume baseline from real monthly runs without
+adding per-file logging.
 
 For direct JAR launches, 1 GB can be tested with:
 
