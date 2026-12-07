@@ -76,6 +76,25 @@ class JobAnalyzeTest {
   }
 
   @Test
+  void skipSymbolicLinksFiltersThemDuringAnalysis() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
+    Path linkTarget = Files.writeString(tempDir.resolve("link-target.txt"), "linked content");
+    Files.createSymbolicLink(sourceRoot.resolve("linked.txt"), linkTarget);
+
+    Job job = new Job(true);
+    job.setName("skip-symbolic-links");
+    job.setSrc(sourceRoot.toString());
+    job.setDst(targetRoot.toString());
+    job.setSyncMode(Const.SyncMode.ABMirror);
+    job.setSymLinkMode(Const.SymLinkMode.SkipSymLinks);
+
+    job.analyze();
+
+    assertEquals(0, DirSyncPro.getSync().getSyncQ().size());
+  }
+
+  @Test
   void analysisLogsOneDirectorySummaryAndNoFileDetailsAtExcessiveLevel() throws Exception {
     Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
     Path targetRoot = Files.createDirectories(tempDir.resolve("target"));

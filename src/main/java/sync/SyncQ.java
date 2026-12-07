@@ -19,11 +19,9 @@
 package dirsyncpro.sync;
 
 import dirsyncpro.Const.CopyMode;
-import dirsyncpro.Const.SymLinkMode;
 import dirsyncpro.Const.SyncPairStatus;
 import dirsyncpro.DirSyncPro;
 import dirsyncpro.gui.jobdialog.filtertree.filter.FilterSet;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -252,20 +250,6 @@ public class SyncQ {
     invalidateFilteredQueues();
     syncFilter();
     updated = true;
-  }
-
-  public void filterSymLinks() {
-    for (int i = 0; i < syncQ.size(); i++) {
-      SyncPair sp = syncQ.get(i);
-      if (sp.getJob().getSymLinkMode() == SymLinkMode.SkipSymLinks
-          && ((sp.getSyncPairStatus().isAB() && Files.isSymbolicLink(sp.getFileA().toPath()))
-              || (!sp.getSyncPairStatus().isAB()
-                  && Files.isSymbolicLink(sp.getFileB().toPath())))) {
-        syncQ.remove(i);
-        i--;
-      }
-    }
-    invalidateFilteredQueues();
   }
 
   public boolean add(SyncPair sp) {

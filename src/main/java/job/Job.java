@@ -1144,10 +1144,6 @@ public class Job extends JobObject implements Cloneable {
     }
   }
 
-  private void analyzeFilePair(Path p, boolean ab, boolean deletionAnalysis, boolean excluded) {
-    analyzeFilePair(p, ab, deletionAnalysis, excluded, null, true);
-  }
-
   private void analyzeFilePair(
       Path p,
       boolean ab,
@@ -1197,6 +1193,9 @@ public class Job extends JobObject implements Cloneable {
     sp = evaluatePair(fA, fB, ab, deletionAnalysis, excluded, visitedAttributes, visitedIsA);
 
     if (sp != null && sp.getSyncPairStatus() != null) {
+      if (shouldSkipSymbolicLink(sp, visitedAttributes, visitedIsA)) {
+        return;
+      }
       long queueInsertionStarted = System.nanoTime();
       DirSyncPro.getSync().getSyncQ().add(sp);
       if (analysisMetrics != null) {
@@ -1204,6 +1203,26 @@ public class Job extends JobObject implements Cloneable {
         analysisMetrics.queueInsertionNanos += System.nanoTime() - queueInsertionStarted;
       }
     }
+  }
+
+  private boolean shouldSkipSymbolicLink(
+      SyncPair pair, BasicFileAttributes visitedAttributes, boolean visitedIsA) {
+    if (getSymLinkMode() != SymLinkMode.SkipSymLinks) {
+      return false;
+    }
+
+    boolean checkFileA = pair.getSyncPairStatus().isAB();
+    if (checkFileA == visitedIsA && visitedAttributes != null) {
+      return visitedAttributes.isSymbolicLink();
+    }
+
+    boolean fileExists = checkFileA ? pair.isFileAExists() : pair.isFileBExists();
+    if (!fileExists) {
+      return false;
+    }
+
+    File fileToCheck = checkFileA ? pair.getFileA() : pair.getFileB();
+    return Files.isSymbolicLink(fileToCheck.toPath());
   }
 
   private SyncPair evaluatePair(
@@ -1231,10 +1250,12 @@ public class Job extends JobObject implements Cloneable {
   private static class TreeIndexEntry {
     final Path path;
     final boolean excluded;
+    final BasicFileAttributes attributes;
 
-    TreeIndexEntry(Path path, boolean excluded) {
+    TreeIndexEntry(Path path, boolean excluded, BasicFileAttributes attributes) {
       this.path = path;
       this.excluded = excluded;
+      this.attributes = attributes;
     }
   }
 
@@ -1365,7 +1386,7 @@ public class Job extends JobObject implements Cloneable {
             }
             Path absolute = dir.toAbsolutePath().normalize();
             String relative = normalizedRoot.relativize(absolute).toString();
-            index.put(relative, new TreeIndexEntry(absolute, excluded));
+            index.put(relative, new TreeIndexEntry(absolute, excluded, attrs));
             return excluded ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
           }
 
@@ -1384,7 +1405,7 @@ public class Job extends JobObject implements Cloneable {
               }
               Path absolute = file.toAbsolutePath().normalize();
               String relative = normalizedRoot.relativize(absolute).toString();
-              index.put(relative, new TreeIndexEntry(absolute, excluded));
+              index.put(relative, new TreeIndexEntry(absolute, excluded, attrs));
             }
             return FileVisitResult.CONTINUE;
           }
@@ -1406,7 +1427,7 @@ public class Job extends JobObject implements Cloneable {
       HashMap<String, TreeIndexEntry> targetIndex = buildTreeIndex(targetRoot, deletionAnalysis);
 
       for (TreeIndexEntry entry : sourceIndex.values()) {
-        analyzeFilePair(entry.path, ab, false, entry.excluded);
+        analyzeFilePair(entry.path, ab, false, entry.excluded, entry.attributes, true);
         if (DirSyncPro.getSync().isStopping()) {
           return;
         }
@@ -1415,7 +1436,13 @@ public class Job extends JobObject implements Cloneable {
       if (isDelFiles() || isDelDirs()) {
         for (HashMap.Entry<String, TreeIndexEntry> entry : targetIndex.entrySet()) {
           if (!sourceIndex.containsKey(entry.getKey())) {
-            analyzeFilePair(entry.getValue().path, ab, true, entry.getValue().excluded);
+            analyzeFilePair(
+                entry.getValue().path,
+                ab,
+                true,
+                entry.getValue().excluded,
+                entry.getValue().attributes,
+                true);
             if (DirSyncPro.getSync().isStopping()) {
               return;
             }

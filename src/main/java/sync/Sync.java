@@ -423,7 +423,6 @@ public class Sync {
           if (syncQ.size() <= 0) {
             log.printMinimal("No changes found!", IconKey.Info);
           }
-          log.printMinimal("Finished analyzing.", IconKey.Info);
           this.alreadyAnalyzed = true;
       }
 
@@ -438,7 +437,6 @@ public class Sync {
       fatalErrorOccured(e);
     } finally {
       setState(Sync.STOP);
-      getSyncQ().filterSymLinks();
       if (DirSyncPro.isGuiMode()) {
         if (syncQ.size() <= 0 && scheduleEngine.getScheduleQ().size() <= 0) {
           DirSyncPro.getGui().setToMessagesTab();
@@ -452,6 +450,11 @@ public class Sync {
         DirSyncPro.getGui().registerProgressBars(1, 1, 0, "", false, 1, 1, null, false);
         DirSyncPro.getGui().updateGUIEDT(true);
         DirSyncPro.getGui().updateTitle();
+      }
+      if (getError() == SyncError.NoError) {
+        log.printMinimal("Finished analyzing.", IconKey.Info);
+      }
+      if (DirSyncPro.isGuiMode()) {
         DirSyncPro.getGui().scrollMessageTableToButton();
       }
     }
