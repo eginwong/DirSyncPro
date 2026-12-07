@@ -14,10 +14,10 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -45,7 +45,7 @@ jobs:
           ./scripts/package-native.sh "$APP_VERSION"
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: dirsyncpro-macos-snapshot-${{ steps.version.outputs.version }}
           path: dist/mac
@@ -54,10 +54,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -84,7 +84,7 @@ jobs:
           ./scripts/package-native.ps1 -AppVersion "${{ steps.version.outputs.version }}"
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: dirsyncpro-windows-snapshot-${{ steps.version.outputs.version }}
           path: dist/windows
