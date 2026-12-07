@@ -639,10 +639,14 @@ public class Sync {
           File f = sp.getFileB();
           if (f.exists()) {
             sp.setSynced();
-            getLog().printModerate("Dir already exists: " + f.getAbsolutePath(), IconKey.DirA);
+            if (DirSyncPro.isDirectoryDebugLoggingEnabled()) {
+              getLog().printModerate("Dir already exists: " + f.getAbsolutePath(), IconKey.DirA);
+            }
           } else {
             if (f.mkdirs()) {
-              getLog().printModerate("Created dir: " + f.getAbsolutePath(), IconKey.DirA);
+              if (DirSyncPro.isDirectoryDebugLoggingEnabled()) {
+                getLog().printModerate("Created dir: " + f.getAbsolutePath(), IconKey.DirA);
+              }
               sp.setSynced();
               if (sp.getJob().isSyncDirTimeStamps()) {
                 try {
@@ -663,10 +667,14 @@ public class Sync {
           File f = sp.getFileA();
           if (f.exists()) {
             sp.setSynced();
-            getLog().printModerate("Dir already exists: " + f.getAbsolutePath(), IconKey.DirA);
+            if (DirSyncPro.isDirectoryDebugLoggingEnabled()) {
+              getLog().printModerate("Dir already exists: " + f.getAbsolutePath(), IconKey.DirA);
+            }
           } else {
             if (f.mkdirs()) {
-              getLog().printModerate("Created dir: " + f.getAbsolutePath(), IconKey.DirB);
+              if (DirSyncPro.isDirectoryDebugLoggingEnabled()) {
+                getLog().printModerate("Created dir: " + f.getAbsolutePath(), IconKey.DirB);
+              }
               sp.setSynced();
               if (sp.getJob().isSyncDirTimeStamps()) {
                 try {

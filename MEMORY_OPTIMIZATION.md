@@ -258,6 +258,11 @@ or queue/log/UI overhead. Successful per-file copy and delete messages are
 suppressed; errors, warnings, and folder-level messages remain. This reduces
 synchronous log flushes without retaining per-folder counters.
 
+Directory analysis and routine directory-creation messages are controlled by
+the default-off `Log directory analysis and sync details` option under Settings
+> Log. Enable it only when diagnosing directory-level behavior; it may add
+logging overhead during large traversals.
+
 For direct JAR launches, 1 GB can be tested with:
 
 ```text

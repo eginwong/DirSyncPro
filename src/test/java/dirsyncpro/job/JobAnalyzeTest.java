@@ -88,6 +88,7 @@ class JobAnalyzeTest {
     Sync sync = DirSyncPro.getSync();
     sync.setLogLevel(Const.LogLevel.Excessive);
     sync.getLog().cleanMessages();
+    DirSyncPro.setDirectoryDebugLoggingEnabled(true);
     Job job = new Job(true);
     job.setName("directory-analysis-logging");
     job.setSrc(sourceRoot.toString());
@@ -123,6 +124,28 @@ class JobAnalyzeTest {
   }
 
   @Test
+  void directoryDebugLoggingIsOffByDefault() throws Exception {
+    assertFalse(DirSyncPro.isDirectoryDebugLoggingEnabled());
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
+    Files.createDirectories(sourceRoot.resolve("nested"));
+
+    Job job = new Job(true);
+    job.setName("directory-debug-disabled");
+    job.setSrc(sourceRoot.toString());
+    job.setDst(targetRoot.toString());
+    job.setSyncMode(Const.SyncMode.ABMirror);
+
+    job.analyze();
+
+    for (int i = 0; i < DirSyncPro.getSync().getLog().getMessages().viewSize(); i++) {
+      String message = DirSyncPro.getSync().getLog().getMessages().getFilteredView(i).toString();
+      assertFalse(message.startsWith("Comparison analysis, comparing directory:"));
+      assertFalse(message.startsWith("Deletion analysis, checking directory:"));
+    }
+  }
+
+  @Test
   void synchronizationLogsTimingAndCopiesQueuedFiles() throws Exception {
     Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
     Path targetRoot = Files.createDirectories(tempDir.resolve("target"));
@@ -155,6 +178,42 @@ class JobAnalyzeTest {
       }
     }
     assertTrue(foundSummary);
+  }
+
+  @Test
+  void directoryDebugLoggingCanBeEnabledForSync() throws Exception {
+    Path sourceRoot = Files.createDirectories(tempDir.resolve("source"));
+    Path targetRoot = tempDir.resolve("target");
+    Path nestedSource = Files.createDirectories(sourceRoot.resolve("nested"));
+    Files.writeString(nestedSource.resolve("new.txt"), "new content");
+
+    Sync sync = DirSyncPro.getSync();
+    Job job = new Job(true);
+    job.setName("directory-debug-enabled");
+    job.setSrc(sourceRoot.toString());
+    job.setDst(targetRoot.toString());
+    job.setSyncMode(Const.SyncMode.ABMirror);
+    job.setCopyNew(true);
+    sync.getJobs().clear();
+    sync.getJobs().add(job);
+    DirSyncPro.setDirectoryDebugLoggingEnabled(true);
+
+    try {
+      sync.synchronize();
+    } finally {
+      DirSyncPro.setDirectoryDebugLoggingEnabled(false);
+    }
+
+    boolean foundAnalysisDirectory = false;
+    boolean foundCreatedDirectory = false;
+    for (int i = 0; i < sync.getLog().getMessages().viewSize(); i++) {
+      String message = sync.getLog().getMessages().getFilteredView(i).toString();
+      foundAnalysisDirectory |= message.startsWith("Comparison analysis, comparing directory:");
+      foundCreatedDirectory |= message.startsWith("Created dir:") && message.contains("nested");
+    }
+    assertTrue(foundAnalysisDirectory);
+    assertTrue(foundCreatedDirectory);
+    assertTrue(Files.exists(targetRoot.resolve("nested/new.txt")));
   }
 
   @Test

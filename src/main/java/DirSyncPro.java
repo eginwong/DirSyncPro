@@ -973,6 +973,21 @@ public class DirSyncPro {
     saveProperties();
   }
 
+  public static boolean isDirectoryDebugLoggingEnabled() {
+    ensureProperties();
+    return Boolean.parseBoolean(
+        properties.getProperty(
+            Const.Properties.DirectoryDebugLoggingEnabled.getPrString(),
+            Const.Properties.DirectoryDebugLoggingEnabled.getDefault()));
+  }
+
+  public static void setDirectoryDebugLoggingEnabled(boolean enabled) {
+    ensureProperties();
+    properties.setProperty(
+        Const.Properties.DirectoryDebugLoggingEnabled.getPrString(), Boolean.toString(enabled));
+    saveProperties();
+  }
+
   public static boolean isGlobalLogEnabled() {
     ensureProperties();
     return Boolean.valueOf(

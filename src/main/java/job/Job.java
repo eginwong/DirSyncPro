@@ -1182,7 +1182,7 @@ public class Job extends JobObject implements Cloneable {
 
     boolean isDirectory =
         visitedAttributes != null ? visitedAttributes.isDirectory() : Files.isDirectory(p);
-    if (isDirectory) {
+    if (isDirectory && DirSyncPro.isDirectoryDebugLoggingEnabled()) {
       getLog()
           .printModerate(
               (deletionAnalysis
